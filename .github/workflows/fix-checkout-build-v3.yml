@@ -1,10 +1,7 @@
 name: Fix checkout addressLabel declarations
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: write
 

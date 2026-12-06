@@ -1,8 +1,6 @@
 name: apply-luvia-points-rewards
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 permissions:
   contents: write
 jobs:
