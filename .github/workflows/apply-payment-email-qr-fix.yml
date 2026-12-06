@@ -1,9 +1,7 @@
 name: Apply payment email QR fix
 
 on:
-  push:
-    branches: [main]
-
+  workflow_dispatch:
 jobs:
   patch:
     if: github.actor != 'github-actions[bot]'
