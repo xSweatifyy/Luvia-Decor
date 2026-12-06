@@ -1,10 +1,6 @@
 name: Fix bank details QR payment and money formatting
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/fix-bank-qr-and-money-2026-09-08.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,10 +1,6 @@
 name: Fix cart shipping price formatting
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/fix-cart-shipping-format-2026-09-08.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,10 +1,6 @@
 name: Fix final bank payment QR and emails
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/fix-payment-qr-final.yml'
   workflow_dispatch:
 
 permissions:

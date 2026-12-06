@@ -1,10 +1,6 @@
 name: Fix cart shipping numeric totals
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/fix-cart-shipping-number-2026-09-08.yml'
   workflow_dispatch:
 
 permissions:
