@@ -561,6 +561,72 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ success: true, message: 'Testovací e-mail byl úspěšně odeslán (simulováno).' });
     }
 
+
+    // ONLINE CONTRACT WITHDRAWAL (kept in this catch-all to stay within Vercel Hobby's 12-function limit)
+    if (pathParts[0] === 'withdrawal') {
+      const escapeWithdrawal = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+      const sendWithdrawalPage = (title: string, body: string, status = 200) => {
+        res.status(status);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.end('<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escapeWithdrawal(title) + ' | Luvia Decor</title><style>body{margin:0;padding:24px;background:#faf8f5;color:#302923;font-family:Arial,sans-serif}.card{max-width:650px;margin:6vh auto;background:white;border:1px solid #e8dfd5;border-radius:24px;padding:28px;box-shadow:0 12px 40px #30292312}h1{font-size:26px;margin:0 0 14px}p{line-height:1.65;color:#6b5e53}.field{display:block;margin:14px 0;font-size:13px;font-weight:700}.field input,.field textarea{display:block;box-sizing:border-box;width:100%;margin-top:7px;padding:13px;border:1px solid #ded3c7;border-radius:12px;font:inherit}.btn{border:0;border-radius:12px;background:#302923;color:white;padding:14px 18px;font-weight:700;cursor:pointer}.muted{font-size:12px;color:#85786e}</style></head><body><main class="card"><p style="letter-spacing:2px;text-transform:uppercase;font-size:11px;color:#9a7b58;font-weight:700">Luvia Decor</p><h1>' + escapeWithdrawal(title) + '</h1>' + body + '</main></body></html>');
+      };
+      let payload: any = req.body;
+      if (typeof payload === 'string') {
+        try { payload = JSON.parse(payload); }
+        catch { try { payload = Object.fromEntries(new URLSearchParams(payload)); } catch { payload = {}; } }
+      }
+      if (!payload || typeof payload !== 'object') payload = {};
+      const token = String(method === 'GET' ? req.query.token || '' : payload.token || '').trim();
+      if (method === 'GET') {
+        if (!/^[a-f0-9]{64}$/i.test(token)) return sendWithdrawalPage('Odkaz není platný', '<p>Pro online odstoupení použijte zabezpečený odkaz v e-mailu k objednávce nebo tlačítko v detailu objednávky v zákaznickém účtu. Pokud odkaz nemáte, kontaktujte nás na podpora@luvia-decor.cz.</p>', 404);
+        await sql`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+        const rows = await sql`SELECT id,data FROM orders WHERE data->>'withdrawalToken'=${token} LIMIT 1`;
+        if (!rows.length) return sendWithdrawalPage('Objednávka nebyla nalezena', '<p>Odkaz je neplatný nebo již není dostupný. Kontaktujte podporu Luvia Decor.</p>', 404);
+        const order: any = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+        const orderNumber = String(order.orderNumber || rows[0].id);
+        if (order.withdrawal?.submittedAt) {
+          const body = '<p>Pro objednávku <strong>' + escapeWithdrawal(orderNumber) + '</strong> jsme již přijali prohlášení o odstoupení.</p><p class="muted">Datum a čas: ' + escapeWithdrawal(order.withdrawal.submittedAt) + '</p><p>Pokud Vám nepřišlo potvrzení e-mailem, můžete si jej nechat znovu odeslat.</p><form action="/api/withdrawal" method="POST"><input type="hidden" name="token" value="' + escapeWithdrawal(token) + '"><input type="hidden" name="fullName" value="' + escapeWithdrawal(order.withdrawal.fullName || order.customer?.fullName || '') + '"><input type="hidden" name="orderNumber" value="' + escapeWithdrawal(orderNumber) + '"><input type="hidden" name="email" value="' + escapeWithdrawal(order.customer?.email || '') + '"><button class="btn" type="submit">Znovu odeslat potvrzení</button></form>';
+          return sendWithdrawalPage('Odstoupení již bylo odesláno', body);
+        }
+        const body = '<p>Pomocí tohoto formuláře můžete odeslat prohlášení o odstoupení od smlouvy. Zákonná oprávněnost odstoupení se posuzuje podle povahy smlouvy a příslušných právních předpisů.</p><p><strong>Objednávka:</strong> ' + escapeWithdrawal(orderNumber) + '</p><button class="btn" type="button" onclick="this.nextElementSibling.hidden=false;this.hidden=true">Odstoupit od smlouvy</button><form action="/api/withdrawal" method="POST" hidden><input type="hidden" name="token" value="' + escapeWithdrawal(token) + '"><label class="field">Jméno a příjmení<input name="fullName" required autocomplete="name" value="' + escapeWithdrawal(order.customer?.fullName || '') + '"></label><label class="field">Číslo smlouvy / objednávky<input name="orderNumber" required readonly value="' + escapeWithdrawal(orderNumber) + '"></label><label class="field">E-mail pro potvrzení přijetí<input name="email" type="email" required autocomplete="email" value="' + escapeWithdrawal(order.customer?.email || '') + '"></label><label class="field">Upřesnění odstoupení (nepovinné)<textarea name="details" rows="3" placeholder="Např. odstupuji pouze od těchto položek…"></textarea></label><p class="muted">Odesláním potvrzujete, že uvedené údaje jsou správné a že chcete učinit prohlášení o odstoupení od uvedené smlouvy.</p><button class="btn" type="submit">Potvrdit odstoupení od smlouvy</button></form>';
+        return sendWithdrawalPage('Online odstoupení od smlouvy', body);
+      }
+      if (method !== 'POST') return res.status(405).json({ error: 'Metoda není podporovaná.' });
+      if (!/^[a-f0-9]{64}$/i.test(token)) return sendWithdrawalPage('Odkaz není platný', '<p>Odkaz pro odstoupení od smlouvy není platný. Otevřete odkaz z e-mailu nebo zákaznického účtu.</p>', 400);
+      await sql`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+      const rows = await sql`SELECT id,data FROM orders WHERE data->>'withdrawalToken'=${token} LIMIT 1`;
+      if (!rows.length) return sendWithdrawalPage('Objednávka nebyla nalezena', '<p>Odkaz je neplatný nebo již není dostupný. Kontaktujte podporu Luvia Decor.</p>', 404);
+      const order: any = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+      const orderNumber = String(order.orderNumber || rows[0].id);
+      const fullName = String(payload.fullName || '').trim();
+      const email = String(payload.email || '').trim().toLowerCase();
+      const submittedOrder = String(payload.orderNumber || '').trim();
+      const details = String(payload.details || '').trim().slice(0, 3000);
+      if (!fullName || !/^\S+@\S+\.\S+$/.test(email) || submittedOrder !== orderNumber) return sendWithdrawalPage('Údaje nejsou správné', '<p>Vyplňte jméno, platný e-mail a správné číslo objednávky. Vraťte se na formulář a údaje opravte.</p>', 400);
+      if (email !== String(order.customer?.email || '').trim().toLowerCase()) return sendWithdrawalPage('E-mail nesouhlasí', '<p>Zadaný e-mail se neshoduje s e-mailem uvedeným v objednávce. Kontaktujte podporu.</p>', 403);
+      const withdrawal: any = order.withdrawal?.submittedAt ? order.withdrawal : { fullName, email, orderNumber, details, statement: 'Odstupuji od smlouvy identifikované objednávkou ' + orderNumber + '.' + (details ? ' Upřesnění: ' + details : ''), submittedAt: new Date().toISOString() };
+      if (!order.withdrawal?.submittedAt) {
+        const saved = await sql`UPDATE orders SET data=jsonb_set(data,'{withdrawal}',${JSON.stringify(withdrawal)}::jsonb,TRUE) WHERE id=${rows[0].id} AND COALESCE(data->'withdrawal'->>'submittedAt','')='' RETURNING id`;
+        if (!saved.length) return sendWithdrawalPage('Odstoupení již bylo odesláno', '<p>Prohlášení o odstoupení již bylo přijato. Obnovte stránku a zkontrolujte potvrzovací e-mail.</p>', 409);
+      }
+      if (!process.env.RESEND_API_KEY) return sendWithdrawalPage('Odstoupení bylo zaznamenáno', '<p>Vaše prohlášení jsme zaznamenali, ale potvrzovací e-mail se nepodařilo odeslat. Kontaktujte prosím podpora@luvia-decor.cz.</p>', 503);
+      const statement = String(withdrawal.statement || ('Odstupuji od smlouvy identifikované objednávkou ' + orderNumber + '.'));
+      const stamp = String(withdrawal.submittedAt || new Date().toISOString());
+      const safeStatement = escapeWithdrawal(statement);
+      const html = '<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#302923"><h1>Luvia Decor</h1><h2>Potvrzení přijetí odstoupení od smlouvy</h2><p>Dobrý den, ' + escapeWithdrawal(withdrawal.fullName) + ',</p><p>Potvrzujeme přijetí Vašeho prohlášení o odstoupení od smlouvy ' + escapeWithdrawal(orderNumber) + '.</p><p><strong>Obsah prohlášení:</strong> ' + safeStatement + '</p><p><strong>Jméno:</strong> ' + escapeWithdrawal(withdrawal.fullName) + '<br><strong>E-mail pro potvrzení:</strong> ' + escapeWithdrawal(email) + '<br><strong>Datum a čas odeslání:</strong> ' + escapeWithdrawal(stamp) + '</p><p>Vaše prohlášení jsme zaznamenali. O dalším postupu vypořádání Vás budeme informovat.</p></div>';
+      const textBody = 'Potvrzujeme přijetí Vašeho prohlášení o odstoupení od smlouvy ' + orderNumber + '.\n\nObsah prohlášení: ' + statement + '\nJméno: ' + withdrawal.fullName + '\nE-mail: ' + email + '\nDatum a čas odeslání: ' + stamp + '\n\nVaše prohlášení jsme zaznamenali. O dalším postupu vypořádání Vás budeme informovat.';
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const from = process.env.RESEND_FROM_EMAIL || 'Luvia Decor <objednavky@luvia-decor.cz>';
+      const sent = await resend.emails.send({ from, to: [email], replyTo: 'podpora@luvia-decor.cz', subject: 'Potvrzení odstoupení od smlouvy · ' + orderNumber + ' | Luvia Decor', html, text: textBody });
+      if (sent.error) return sendWithdrawalPage('Odstoupení bylo zaznamenáno', '<p>Vaše prohlášení jsme zaznamenali, ale potvrzovací e-mail se nepodařilo odeslat. Kontaktujte prosím podpora@luvia-decor.cz.</p>', 502);
+      const sellerEmail = String(process.env.ORDER_NOTIFY_EMAIL || 'objednavky@luvia-decor.cz').trim();
+      if (sellerEmail && sellerEmail.toLowerCase() !== email) {
+        try { await resend.emails.send({ from, to: [sellerEmail], subject: 'NOVÉ ODSTOUPENÍ · ' + orderNumber, html, text: textBody }); }
+        catch (mailError) { console.error('[withdrawal seller notification]', mailError); }
+      }
+      return sendWithdrawalPage('Odstoupení bylo přijato', '<p>Vaše prohlášení o odstoupení od smlouvy k objednávce <strong>' + escapeWithdrawal(orderNumber) + '</strong> jsme přijali.</p><p>Potvrzení s obsahem prohlášení a datem a časem odeslání jsme zaslali na uvedený e-mail.</p><p>O dalším postupu Vás budeme informovat.</p>');
+    }
+
     return res.status(404).json({ error: 'API endpoint nenalezen.' });
   } catch (err: any) {
     console.error('API error:', err);
