@@ -1,9 +1,7 @@
 name: Update pickup map instruction
 
 on:
-  push:
-    branches: [main]
-
+  workflow_dispatch:
 permissions:
   contents: write
 
