@@ -31,7 +31,7 @@ import { MaintenanceBanner } from './components/MaintenanceBanner';
 import { AutumnAtmosphere } from './components/AutumnAtmosphere';
 import { MaintenancePage } from './components/MaintenancePage';
 
-const GiftCardShortcut: React.FC = () => { const { page, setPage, config, adminUser } = useApp(); if(page==='admin'||page==='gift-card'||page==='gift-card-balance') return null; return <div className="border-b border-[#E8DFD5] bg-[#FAF6F0]"><div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex justify-center"><button type="button" onClick={()=>setPage('gift-card')} className="text-[11px] sm:text-xs font-bold tracking-wide text-[#75604B] hover:text-[#2D2723] transition">🎁 Dárková karta · od 200 Kč · doručení e-mailem</button></div></div>; };
+const GiftCardShortcut: React.FC = () => { const { page, setPage, config, adminUser } = useApp(); if(page==='admin'||page==='gift-card'||page==='gift-card-balance') return null; return <div className="border-b border-[#E8DFD5] bg-[#FAF6F0]"><div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-center gap-x-6 gap-y-2"><button type="button" onClick={()=>setPage('gift-card')} className="text-[11px] sm:text-xs font-bold tracking-wide text-[#75604B] hover:text-[#2D2723] transition">🎁 Dárková karta · od 200 Kč · doručení e-mailem</button><a href="/api/withdrawal" className="inline-flex items-center gap-1.5 rounded-full border border-[#8C7355] bg-white px-3.5 py-1.5 text-[11px] sm:text-xs font-bold tracking-wide text-[#5D4937] shadow-sm hover:bg-[#8C7355] hover:text-white transition">Odstoupit od smlouvy <span aria-hidden="true">→</span></a></div></div>; };
 
 const AppContent: React.FC = () => {
   const { page, setPage, config, adminUser } = useApp();
