@@ -2,12 +2,6 @@ name: Apply Luvia Decor fixed shipping rules
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/pages/CheckoutCartPage.tsx'
-      - '.github/workflows/update-shipping-total.yml'
-
 permissions:
   contents: write
 
