@@ -1,10 +1,7 @@
 name: Add billing address UI to checkout
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: write
 
