@@ -1,7 +1,5 @@
 name: Deploy Luvia Decor to Vercel
 
-name: Deploy Luvia Decor to Vercel
-
 on:
   push:
     branches: [main]
