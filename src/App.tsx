@@ -22,14 +22,11 @@ const GiftCardPage = lazy(() => import('./pages/GiftCardPage').then(m => ({ defa
 const GiftCardBalancePage = lazy(() => import('./pages/GiftCardBalancePage').then(m => ({ default: m.GiftCardBalancePage })));
 const ComplaintPage = lazy(() => import('./pages/ComplaintPage').then(m => ({ default: m.ComplaintPage })));
 const CustomerAccountPage = lazy(() => import('./pages/CustomerAccountPage').then(m => ({ default: m.CustomerAccountPage })));
-import { CustomerAccountTermsSection } from './components/CustomerAccountTermsSection';
 import { GiftCardPaymentEnhancer } from './components/GiftCardPaymentEnhancer';
 import { CookieConsent, getCookieConsent } from './components/CookieConsent';
 import { TermsAgreementEnhancer } from './components/TermsAgreementEnhancer';
-import { NonPickupTermsSection } from './components/NonPickupTermsSection';
 import { CouponApiCompat } from './components/CouponApiCompat';
 import { ConsultationTermsSection } from './components/ConsultationTermsSection';
-import { TermsSanctionsSection } from './components/TermsSanctionsSection';
 import { MaintenanceBanner } from './components/MaintenanceBanner';
 import { AutumnAtmosphere } from './components/AutumnAtmosphere';
 import { MaintenancePage } from './components/MaintenancePage';
@@ -57,7 +54,7 @@ const AppContent: React.FC = () => {
     {page === 'cart' && <CheckoutCartPage/>}
     {page === 'gift-card' && <GiftCardPage/>}
     {page === 'gift-card-balance' && <GiftCardBalancePage/>}
-    {page === 'terms' && <><TermsPage/><TermsSanctionsSection/><NonPickupTermsSection/><CustomerAccountTermsSection/></>}
+    {page === 'terms' && <TermsPage/>}
     {page === 'privacy' && <PrivacyPage/>}
     {page === 'complaint' && <ComplaintPage/>}
     {page === 'account' && <CustomerAccountPage/>}
