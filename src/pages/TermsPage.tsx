@@ -109,7 +109,7 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 
 12.2. Aktuální úrovně programu jsou: Začínáme (0–199 bodů), Luvia Fan (200–499 bodů), Luvia Lover (500–999 bodů) a Luvia VIP (1 000 a více bodů). Úrovně vyjadřují stav věrnostního účtu a samy o sobě nezakládají peněžní pohledávku.
 
-12.3. Pokud je v zákaznickém účtu zpřístupněna funkce výměny bodů, může zákazník vyměnit 50 bodů za poukaz na slevu 40 % z hodnoty zboží v objednávce. Sleva se počítá pouze z ceny zboží po odečtení případných jiných slev; nevztahuje se na dopravu, poplatky ani jiné vedlejší náklady. Poukaz nelze směnit za hotovost.
+12.3. Zákazník může v zákaznickém účtu vyměnit 50 bodů za jednorázový poukaz na slevu 40 % z hodnoty způsobilého zboží v objednávce. Sleva se počítá pouze z ceny zboží; nevztahuje se na dopravu, poplatky ani jiné vedlejší náklady. Poukaz lze uplatnit pouze jednou, nelze jej směnit za hotovost a po úspěšném použití již není znovu použitelný.
 
 12.4. Poukaz Luvia Points se nesčítá s jinými slevovými kódy ani s dalšími procentními slevami, pokud konkrétní nabídka výslovně nestanoví jinak. Je-li v jedné objednávce více druhů zboží, sleva se vypočítá z hodnoty způsobilého zboží uvedené v košíku.
 
