@@ -1,9 +1,7 @@
 name: Fix invoice product picker v2
 
 on:
-  push:
-    branches: [main]
-
+  workflow_dispatch:
 permissions:
   contents: write
 
