@@ -161,6 +161,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ success: true, ...result });
     }
     let order: any = { ...(storedData as Record<string, unknown>), status, updatedAt: new Date().toISOString() };
+    if (status === 'zruseno' && !order.couponRestoredAt && order.couponCode) {
+      const couponRows = await sql`SELECT id, note FROM coupons WHERE UPPER(TRIM(code)) = UPPER(TRIM(${String(order.couponCode)})) LIMIT 1`;
+      if (couponRows.length) {
+        const coupon = couponRows[0];
+        if (coupon.note === 'gift-voucher' && Number(order.giftVoucherUsed || 0) > 0) {
+          await sql`UPDATE coupons SET remaining_value = COALESCE(remaining_value, value) + ${Number(order.giftVoucherUsed)}, active = TRUE WHERE id = ${coupon.id}`;
+        } else {
+          await sql`UPDATE coupons SET uses_count = GREATEST(0, uses_count - 1), active = CASE WHEN (expires_at IS NULL OR expires_at > NOW()) AND (max_uses IS NULL OR uses_count - 1 < max_uses) THEN TRUE ELSE active END WHERE id = ${coupon.id}`;
+        }
+      }
+      order.couponRestoredAt = new Date().toISOString();
+    }
     if (status === 'u_prepravce' && !order.zaslat?.shipments?.length && process.env.ZASLAT_API_KEY) {
       try { order.zaslat = await createZaslatShipment(order); }
       catch (zaslatError: any) { order.zaslat = { createdAt: new Date().toISOString(), error: zaslatError?.message || 'Vytvoření zásilky přes Zaslat selhalo.' }; console.error('Zaslat shipment creation error:', zaslatError); }
