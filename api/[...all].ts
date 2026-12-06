@@ -634,14 +634,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const textBody = 'Potvrzujeme přijetí Vašeho prohlášení o odstoupení od smlouvy ' + orderNumber + '.\n\nObsah prohlášení: ' + statement + '\nJméno: ' + withdrawal.fullName + '\nE-mail: ' + email + '\nDatum a čas odeslání: ' + stamp + '\n\nVaše prohlášení jsme zaznamenali. O dalším postupu vypořádání Vás budeme informovat.';
       const resend = new Resend(process.env.RESEND_API_KEY);
       const from = process.env.RESEND_FROM_EMAIL || 'Luvia Decor <objednavky@luvia-decor.cz>';
-      const sent = await resend.emails.send({ from, to: [email], replyTo: 'podpora@luvia-decor.cz', subject: 'Potvrzení odstoupení od smlouvy · ' + orderNumber + ' | Luvia Decor', html, text: textBody });
-      if (sent.error) return sendWithdrawalPage('Odstoupení bylo zaznamenáno', '<p>Vaše prohlášení jsme zaznamenali, ale potvrzovací e-mail se nepodařilo odeslat. Kontaktujte prosím podpora@luvia-decor.cz.</p>', 502);
       const sellerEmail = String(process.env.ORDER_NOTIFY_EMAIL || 'objednavky@luvia-decor.cz').trim();
-      if (sellerEmail && sellerEmail.toLowerCase() !== email) {
-        try { await resend.emails.send({ from, to: [sellerEmail], subject: 'NOVÉ ODSTOUPENÍ · ' + orderNumber, html, text: textBody }); }
-        catch (mailError) { console.error('[withdrawal seller notification]', mailError); }
+      const sellerHtml = '<div style="font-family:Arial,sans-serif;max-width:680px;margin:auto;color:#302923"><h1>Luvia Decor – interní oznámení</h1><h2>Nové odstoupení od smlouvy</h2><p>Bylo přijato nové prohlášení o odstoupení od smlouvy.</p><p><strong>Číslo objednávky:</strong> ' + escapeWithdrawal(orderNumber) + '<br><strong>Jméno zákazníka:</strong> ' + escapeWithdrawal(withdrawal.fullName) + '<br><strong>E-mail zákazníka:</strong> ' + escapeWithdrawal(email) + '<br><strong>Datum a čas přijetí:</strong> ' + escapeWithdrawal(stamp) + '</p><p><strong>Obsah prohlášení:</strong><br>' + safeStatement + '</p><p>Údaje jsou zároveň uloženy u objednávky v administraci.</p></div>';
+      const sellerText = 'NOVÉ ODSTOUPENÍ OD SMLOUVY\n\nČíslo objednávky: ' + orderNumber + '\nJméno zákazníka: ' + withdrawal.fullName + '\nE-mail zákazníka: ' + email + '\nDatum a čas přijetí: ' + stamp + '\n\nObsah prohlášení: ' + statement + '\n\nÚdaje jsou uloženy u objednávky v administraci.';
+      let customerMailOk = false;
+      let sellerMailOk = false;
+      try {
+        const customerSent = await resend.emails.send({ from, to: [email], replyTo: 'podpora@luvia-decor.cz', subject: 'Potvrzení odstoupení od smlouvy · ' + orderNumber + ' | Luvia Decor', html, text: textBody });
+        customerMailOk = !customerSent.error;
+        if (customerSent.error) console.error('[withdrawal customer email]', customerSent.error);
+      } catch (mailError) { console.error('[withdrawal customer email]', mailError); }
+      try {
+        if (sellerEmail) {
+          const sellerSent = await resend.emails.send({ from, to: [sellerEmail], replyTo: email, subject: 'NOVÉ ODSTOUPENÍ OD SMLOUVY · ' + orderNumber, html: sellerHtml, text: sellerText });
+          sellerMailOk = !sellerSent.error;
+          if (sellerSent.error) console.error('[withdrawal seller email]', sellerSent.error);
+        }
+      } catch (mailError) { console.error('[withdrawal seller email]', mailError); }
+      if (!customerMailOk || !sellerMailOk) {
+        const failed = [!customerMailOk ? 'zákazníkovi' : '', !sellerMailOk ? 'prodávajícímu' : ''].filter(Boolean).join(' a ');
+        return sendWithdrawalPage('Odstoupení bylo zaznamenáno', '<p>Vaše prohlášení jsme bezpečně zaznamenali. Potvrzovací e-mail se ale nepodařilo doručit ' + escapeWithdrawal(failed) + '.</p><p>Kontaktujte prosím podpora@luvia-decor.cz. Prohlášení není nutné odesílat znovu.</p>', 502);
       }
-      return sendWithdrawalPage('Odstoupení bylo přijato', '<p>Vaše prohlášení o odstoupení od smlouvy k objednávce <strong>' + escapeWithdrawal(orderNumber) + '</strong> jsme přijali.</p><p>Potvrzení s obsahem prohlášení a datem a časem odeslání jsme zaslali na uvedený e-mail.</p><p>O dalším postupu Vás budeme informovat.</p>');
+      return sendWithdrawalPage('Odstoupení bylo přijato', '<p>Vaše prohlášení o odstoupení od smlouvy k objednávce <strong>' + escapeWithdrawal(orderNumber) + '</strong> jsme přijali.</p><p>Potvrzení jsme zaslali na Váš e-mail a oznámení jsme odeslali také prodávajícímu na ' + escapeWithdrawal(sellerEmail) + '.</p><p>O dalším postupu Vás budeme informovat.</p>');
     }
 
     return res.status(404).json({ error: 'API endpoint nenalezen.' });
