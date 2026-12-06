@@ -590,7 +590,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!rows.length) return sendWithdrawalPage('Objednávka nebyla nalezena', '<p>Odkaz je neplatný nebo již není dostupný. Kontaktujte podporu Luvia Decor.</p>', 404);
         const order: any = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
         const orderNumber = String(order.orderNumber || rows[0].id);
-        if (!order.withdrawal?.submittedAt && (!order.status || order.status === 'nova' || order.status === 'zruseno')) return sendWithdrawalPage('Odstoupení zatím není dostupné', '<p>Objednávka ještě nebyla prodávajícím přijata nebo byla zrušena. Online odstoupení bude dostupné po uzavření smlouvy, pokud Vám náleží zákonné právo na odstoupení.</p>', 409);
         if (order.withdrawal?.submittedAt) {
           const body = '<p>Pro objednávku <strong>' + escapeWithdrawal(orderNumber) + '</strong> jsme již přijali prohlášení o odstoupení.</p><p class="muted">Datum a čas: ' + escapeWithdrawal(order.withdrawal.submittedAt) + '</p><p>Pokud Vám nepřišlo potvrzení e-mailem, můžete si jej nechat znovu odeslat.</p><form action="/api/withdrawal" method="POST"><input type="hidden" name="token" value="' + escapeWithdrawal(token) + '"><input type="hidden" name="fullName" value="' + escapeWithdrawal(order.withdrawal.fullName || order.customer?.fullName || '') + '"><input type="hidden" name="orderNumber" value="' + escapeWithdrawal(orderNumber) + '"><input type="hidden" name="email" value="' + escapeWithdrawal(order.customer?.email || '') + '"><button class="btn" type="submit">Znovu odeslat potvrzení</button></form>';
           return sendWithdrawalPage('Odstoupení již bylo odesláno', body);
@@ -614,7 +613,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!rows.length) return sendWithdrawalPage('Objednávka nebyla nalezena', '<p>Objednávku se nepodařilo podle zadaných údajů najít. Zkontrolujte číslo objednávky a e-mail.</p>', 404);
       const order: any = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
       const orderNumber = String(order.orderNumber || rows[0].id);
-      if (!order.withdrawal?.submittedAt && (!order.status || order.status === 'nova' || order.status === 'zruseno')) return sendWithdrawalPage('Odstoupení zatím není dostupné', '<p>Objednávka ještě nebyla prodávajícím přijata nebo byla zrušena.</p>', 409);
       const fullName = String(payload.fullName || '').trim();
       const email = String(payload.email || '').trim().toLowerCase();
       const submittedOrder = String(payload.orderNumber || '').trim();
