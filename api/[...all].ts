@@ -606,7 +606,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else if (!token) {
         const lookupOrder = String(payload.orderNumber || '').trim();
         const lookupEmail = String(payload.email || '').trim().toLowerCase();
-        if (!lookupOrder || !/^\\S+@\\S+\\.\\S+$/.test(lookupEmail)) return sendWithdrawalPage('Doplňte údaje', '<p>Zadejte číslo objednávky a platný e-mail.</p>', 400);
+        if (!lookupOrder || !/^\S+@\S+\.\S+$/.test(lookupEmail)) return sendWithdrawalPage('Doplňte údaje', '<p>Zadejte číslo objednávky a platný e-mail.</p>', 400);
         rows = await sql`SELECT id,data FROM orders WHERE LOWER(data->>'orderNumber')=LOWER(${lookupOrder}) AND LOWER(data->'customer'->>'email')=${lookupEmail} LIMIT 1`;
       } else {
         return sendWithdrawalPage('Odkaz není platný', '<p>Odkaz pro odstoupení od smlouvy není platný. Otevřete odkaz z e-mailu nebo zákaznického účtu.</p>', 400);
