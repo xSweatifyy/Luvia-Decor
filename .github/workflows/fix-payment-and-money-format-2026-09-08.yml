@@ -1,10 +1,7 @@
 name: Fix payment details and money formatting
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: write
 
