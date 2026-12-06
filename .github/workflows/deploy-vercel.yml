@@ -1,8 +1,8 @@
 name: Deploy Luvia Decor to Vercel
 
+# Automatic production deployments are handled by the Vercel Git integration.
+# Keep this workflow available for a deliberate manual deployment only.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
