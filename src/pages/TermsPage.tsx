@@ -29,7 +29,7 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 
 4.2. Před odesláním objednávky může zákazník zkontrolovat a upravit vložené údaje, položky košíku, způsob dopravy a další volby. Případné chyby může opravit návratem do příslušné části objednávkového procesu.
 
-4.3. Odeslaná objednávka je návrhem zákazníka na uzavření smlouvy. Smlouva je uzavřena až výslovným potvrzením přijetí objednávky prodávajícím, zejména e-mailem, pokud konkrétní nabídka nebo individuální dohoda nestanoví jinak. Automatické potvrzení přijetí objednávky do systému samo o sobě nemusí znamenat přijetí návrhu prodávajícím.
+4.3. Odeslaná objednávka je návrhem zákazníka na uzavření smlouvy. Smlouva je uzavřena potvrzením přijetí objednávky prodávajícím, které je zákazníkovi zasláno e-mailem. Samostatná technická zpráva pouze o doručení formuláře do systému, pokud je použita, sama o sobě přijetím návrhu není.
 
 4.4. Prodávající může před uzavřením smlouvy objednávku odmítnout zejména z objektivního důvodu, například při vyprodání, nemožnosti dodání, zjevné technické chybě nebo zjevně nesprávné ceně. Pokud již přijal platbu a smlouvu neuzavře nebo objednávku nemůže splnit, vrátí přijaté peněžní prostředky bez zbytečného odkladu.
 
@@ -103,11 +103,11 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 11.5. Při odstoupení od smlouvy nebo reklamaci se vypořádání částky uhrazené dárkovou kartou provede podle zákona a povahy případu. Prodávající nebude bez právního důvodu zadržovat hodnotu, na jejíž vrácení má spotřebitel nárok.
 
 11.6. Pokud systém kartu odmítne, zákazník může kontaktovat podporu a uvést identifikaci karty nebo objednávky. Prodávající ověří její platnost, zůstatek a případnou technickou chybu. Při důvodném podezření na zneužití může být karta dočasně zabezpečena po dobu nezbytného ověření; zákazník bude informován o výsledku.`],
-['12. VĚRNOSTNÍ PROGRAM LUVIA POINTS', `12.1. Luvia Points je dobrovolný věrnostní program spojený se zákaznickým účtem „Můj Luvia“. Zákazník získává 1 bod za každých 50 Kč hodnoty zboží v uskutečněných objednávkách. Základ pro výpočet nezahrnuje cenu dopravy. Zrušené objednávky a vrácené zboží se do konečného nároku na body nezapočítávají.
+['12. VĚRNOSTNÍ PROGRAM LUVIA POINTS', `12.1. Luvia Points je dobrovolný věrnostní program spojený se zákaznickým účtem „Můj Luvia“. Podle aktuálního nastavení účtu se počet bodů vypočítává jako 1 bod za každých 50 Kč hodnoty zboží v objednávkách, které nebyly zrušeny. Cena dopravy se do základu nezapočítává. Při zrušení objednávky nebo vrácení zboží se body odpovídajícím způsobem opraví.
 
 12.2. Aktuální úrovně programu jsou: Začínáme (0–199 bodů), Luvia Fan (200–499 bodů), Luvia Lover (500–999 bodů) a Luvia VIP (1 000 a více bodů). Úrovně vyjadřují stav věrnostního účtu a samy o sobě nezakládají peněžní pohledávku.
 
-12.3. Výměnou 50 bodů může zákazník získat poukaz na slevu 40 % z hodnoty zboží v objednávce. Sleva se počítá pouze z ceny zboží po odečtení případných jiných slev; nevztahuje se na dopravu, poplatky ani jiné vedlejší náklady. Poukaz nelze směnit za hotovost.
+12.3. Pokud je v zákaznickém účtu zpřístupněna funkce výměny bodů, může zákazník vyměnit 50 bodů za poukaz na slevu 40 % z hodnoty zboží v objednávce. Sleva se počítá pouze z ceny zboží po odečtení případných jiných slev; nevztahuje se na dopravu, poplatky ani jiné vedlejší náklady. Poukaz nelze směnit za hotovost.
 
 12.4. Poukaz Luvia Points se nesčítá s jinými slevovými kódy ani s dalšími procentními slevami, pokud konkrétní nabídka výslovně nestanoví jinak. Je-li v jedné objednávce více druhů zboží, sleva se vypočítá z hodnoty způsobilého zboží uvedené v košíku.
 
