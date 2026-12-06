@@ -25,18 +25,18 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 3.3. Je-li u zboží uvedena dostupnost, jedná se o informaci platnou v okamžiku zobrazení a může se změnit. Pokud prodávající po přijetí objednávky zjistí, že zboží nelze dodat, neprodleně zákazníka kontaktuje a nabídne zákonný postup, zejména vrácení již přijaté platby.
 
 3.4. Případná zjevná chyba v ceně nebo popisu se řeší bez zbytečného odkladu. Prodávající zákazníka kontaktuje a navrhne další postup; již uzavřenou smlouvu nelze jednostranně měnit mimo případy dovolené právními předpisy.`],
-['4. OBJEDNÁVKA A UZAVŘENÍ SMLOUVY', `4.1. Objednávku lze vytvořit prostřednictvím e-shopu. Zákazník vybere zboží, vloží je do košíku, zvolí dostupný způsob dodání, vyplní požadované kontaktní a doručovací údaje, zkontroluje rekapitulaci a odešle objednávku tlačítkem „Odeslat objednávku“.
+['4. OBJEDNÁVKA A UZAVŘENÍ SMLOUVY', `4.1. Objednávku lze vytvořit prostřednictvím e-shopu. Zákazník vybere zboží, vloží je do košíku, zvolí dostupný způsob dodání, vyplní požadované kontaktní a doručovací údaje, zkontroluje rekapitulaci a odešle návrh objednávky tlačítkem „Odeslat nezávaznou objednávku“.
 
 4.2. Před odesláním objednávky může zákazník zkontrolovat a upravit vložené údaje, položky košíku, způsob dopravy a další volby. Případné chyby může opravit návratem do příslušné části objednávkového procesu.
 
-4.3. Odeslaná objednávka je návrhem zákazníka na uzavření smlouvy. Smlouva je uzavřena potvrzením přijetí objednávky prodávajícím, které je zákazníkovi zasláno e-mailem. Samostatná technická zpráva pouze o doručení formuláře do systému, pokud je použita, sama o sobě přijetím návrhu není.
+4.3. Odeslaná objednávka je návrhem zákazníka na uzavření smlouvy. Smlouva je uzavřena až výslovným přijetím návrhu objednávky prodávajícím, které je zákazníkovi zasláno e-mailem. Automatická zpráva o doručení objednávkového formuláře nebo potvrzení o přijetí návrhu není přijetím návrhu ani uzavřením smlouvy. Samostatná technická zpráva pouze o doručení formuláře do systému, pokud je použita, sama o sobě přijetím návrhu není.
 
 4.4. Prodávající může před uzavřením smlouvy objednávku odmítnout zejména z objektivního důvodu, například při vyprodání, nemožnosti dodání, zjevné technické chybě nebo zjevně nesprávné ceně. Pokud již přijal platbu a smlouvu neuzavře nebo objednávku nemůže splnit, vrátí přijaté peněžní prostředky bez zbytečného odkladu.
 
 4.5. Smlouva se uzavírá v českém jazyce. Objednávkový proces probíhá v českém jazyce. Prodávající uchovává údaje o objednávce v rozsahu potřebném pro její vyřízení a splnění zákonných povinností; zákazník obdrží potvrzení objednávky a podstatné smluvní informace v elektronické podobě.
 
 4.6. Při odeslání objednávky zákazník potvrzuje, že se seznámil s cenou, způsobem dodání a těmito obchodními podmínkami. Samotné potvrzení seznámení s dokumentem GDPR není souhlasem se zpracováním osobních údajů; údaje potřebné pro objednávku jsou zpracovávány na příslušném právním základě.`],
-['5. PLATBA A DODÁNÍ', `5.1. Dostupné způsoby platby a dodání jsou zobrazeny v košíku před odesláním objednávky. Není-li u konkrétní nabídky uvedeno jinak, je dostupnou platební metodou bankovní převod podle platebních údajů zaslaných prodávajícím.
+['5. PLATBA A DODÁNÍ', `5.1. Dostupné způsoby platby a dodání jsou zobrazeny v košíku před odesláním objednávky. Není-li u konkrétní nabídky uvedeno jinak, je dostupnou platební metodou bankovní převod. Platební údaje a výzva k úhradě jsou zaslány až po výslovném potvrzení objednávky prodávajícím, kterým vzniká smlouva.
 
 5.2. Způsoby dopravy a jejich ceny se mohou lišit podle země doručení, rozměrů, hmotnosti a povahy zboží. Rozhodující je nabídka zobrazená zákazníkovi v objednávkovém procesu.
 
@@ -57,7 +57,9 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 
 6.6. Peníze se vracejí stejným způsobem, jakým byly přijaty, pokud se strany nedohodnou na jiném způsobu, který spotřebiteli nezpůsobí další náklady.
 
-6.7. Spotřebitel odpovídá pouze za snížení hodnoty zboží, které vzniklo nakládáním nad rámec nutný k seznámení se s povahou, vlastnostmi a funkčností zboží. Prodávající může takové snížení hodnoty požadovat pouze v rozsahu a za podmínek stanovených zákonem.`],
+6.7. Spotřebitel odpovídá pouze za snížení hodnoty zboží, které vzniklo nakládáním nad rámec nutný k seznámení se s povahou, vlastnostmi a funkčností zboží. Prodávající může takové snížení hodnoty požadovat pouze v rozsahu a za podmínek stanovených zákonem.
+
+6.8. Od 1. ledna 2027 může spotřebitel, který uzavřel smlouvu distančně prostřednictvím online rozhraní a má zákonné právo na odstoupení, využít také online tlačítko „Odstoupit od smlouvy“. Tlačítko je dostupné prostřednictvím odkazu v e-mailu k objednávce a v detailu objednávky v zákaznickém účtu. Po jeho použití spotřebitel vyplní nebo potvrdí své jméno, identifikaci smlouvy a elektronický kontakt pro potvrzení a odešle prohlášení druhým tlačítkem „Potvrdit odstoupení od smlouvy“. Prodávající bez zbytečného odkladu potvrdí přijetí prohlášení v textové podobě, včetně jeho obsahu a data a času odeslání. Tím není dotčeno právo odstoupit i jiným jednoznačným způsobem ani zákonné výjimky, u nichž právo na odstoupení nevzniká.`],
 ['7. VÝJIMKY Z PRÁVA NA ODSTOUPENÍ', `7.1. Právo na odstoupení nelze uplatnit v případech stanovených zákonem. Může jít zejména o zboží vyrobené podle požadavků spotřebitele nebo přizpůsobené jeho osobním potřebám, zboží podléhající rychlé zkáze, zboží v uzavřeném obalu, které spotřebitel z obalu vyňal a z hygienických důvodů je nelze vrátit, nebo další případy uvedené v § 1837 občanského zákoníku.
 
 7.2. Samotné označení zboží jako „na objednávku“ nebo „zakázkové“ automaticky nevylučuje právo na odstoupení. Výjimka se použije pouze tehdy, pokud jsou splněny zákonné podmínky, zejména jde-li skutečně o individualizované zboží podle přání spotřebitele.
