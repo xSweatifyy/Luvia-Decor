@@ -51,7 +51,7 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 
 6.3. Zboží musí spotřebitel odeslat nebo předat prodávajícímu nejpozději do 14 dnů od odstoupení, ledaže prodávající nabídne jeho vyzvednutí. Lhůta je zachována, pokud spotřebitel zboží odešle před jejím uplynutím.
 
-6.4. Přímé náklady na vrácení zboží nese spotřebitel, pokud prodávající výslovně nepřevezme jejich úhradu nebo pokud zákon nestanoví jinak. U zboží, které vzhledem ke své povaze nelze vrátit obvyklou poštovní cestou, bude spotřebitel před uzavřením smlouvy informován o konkrétních nákladech nebo jejich rozumném odhadu.
+6.4. Přímé náklady na vrácení zboží nese spotřebitel, pokud prodávající výslovně nepřevezme jejich úhradu nebo pokud zákon nestanoví jinak. U zboží, které vzhledem ke své povaze nelze vrátit obvyklou poštovní cestou, bude spotřebitel před uzavřením smlouvy informován o konkrétních nákladech nebo jejich rozumném odhadu. Tím není dotčena zákonná výjimka pro zboží dodané spotřebiteli domů při uzavření smlouvy mimo obchodní prostory, které nelze obvykle vrátit poštou; v takovém případě se uplatní zákonná pravidla pro jeho vyzvednutí prodávajícím.
 
 6.5. Prodávající vrátí spotřebiteli všechny přijaté peněžní prostředky včetně nákladů na dodání, a to nejpozději do 14 dnů od odstoupení. Pokud spotřebitel zvolil dražší než nejlevnější nabízený způsob dodání, vrací se náklady na dodání pouze ve výši nejlevnější nabízené varianty. Prodávající může s vrácením peněz počkat, dokud neobdrží vrácené zboží nebo doklad o jeho odeslání, podle toho, co nastane dříve.
 
@@ -72,7 +72,7 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 8.4. U digitálního obsahu nedodávaného na hmotném nosiči může právo na odstoupení zaniknout po zahájení plnění pouze při splnění zákonných podmínek, zejména po předchozím výslovném souhlasu spotřebitele se zahájením plnění, jeho potvrzení, že bere na vědomí ztrátu práva na odstoupení, a poskytnutí potvrzení prodávajícím na trvalém nosiči.
 
 8.5. Pokud zákonné podmínky pro zánik práva splněny nejsou, zůstává spotřebiteli právo na odstoupení zachováno. Konkrétní cena, rozsah, termín a podmínky služby nebo digitálního obsahu budou uvedeny v nabídce či individuálním potvrzení.`],
-['9. PRÁVA Z VADNÉHO PLNĚNÍ A REKLAMACE', `9.1. Prodávající odpovídá spotřebiteli za to, že zboží při převzetí nemá vady a odpovídá smluveným i zákonným požadavkům. Spotřebitel může vytknout vadu, která se projeví u zboží v době dvou let od převzetí, nestanoví-li zákon pro konkrétní případ jinak.
+['9. PRÁVA Z VADNÉHO PLNĚNÍ A REKLAMACE', `9.1. Prodávající odpovídá spotřebiteli za to, že zboží při převzetí nemá vady a odpovídá smluveným i zákonným požadavkům. Spotřebitel může vytknout vadu, která se projeví u zboží v době dvou let od převzetí, nestanoví-li zákon pro konkrétní případ jinak. U použité věci lze dobu pro vytknutí vady zákonným způsobem zkrátit na jeden rok, pokud je to výslovně sjednáno.
 
 9.2. Projeví-li se vada během jednoho roku od převzetí, má se za to, že zboží bylo vadné již při převzetí, pokud povaha zboží nebo vady takový závěr nevylučuje.
 
@@ -84,7 +84,7 @@ Prodávající není plátcem DPH, není-li u konkrétní nabídky nebo dokladu 
 
 9.6. Prodávající vydá spotřebiteli potvrzení o přijetí reklamace s uvedením data, obsahu reklamace, požadovaného způsobu vyřízení a kontaktních údajů spotřebitele. Po vyřízení reklamace vydá potvrzení o způsobu a datu vyřízení, případně o provedení opravy a její době trvání.
 
-9.7. Reklamace spotřebitele bude vyřízena a spotřebitel o jejím vyřízení informován nejpozději do 30 dnů od uplatnění, pokud se strany nedohodnou na delší lhůtě. Po marném uplynutí této lhůty může spotřebitel uplatnit zákonné nároky, zejména přiměřenou slevu nebo odstoupení od smlouvy.
+9.7. Reklamace zboží spotřebitele bude vyřízena a spotřebitel o jejím vyřízení informován nejpozději do 30 dnů od uplatnění, pokud se strany nedohodnou na delší lhůtě. Po marném uplynutí této lhůty může spotřebitel uplatnit zákonné nároky, zejména přiměřenou slevu nebo odstoupení od smlouvy. Reklamace digitálního obsahu nebo digitální služby se vyřizuje v přiměřené době s přihlédnutím k povaze digitálního plnění a účelu, pro který je spotřebitel požadoval.
 
 9.8. Záruka za jakost je dobrovolný závazek nad rámec zákonných práv. Je-li pro konkrétní zboží poskytnuta, její délka a podmínky budou uvedeny v záručním prohlášení nebo u nabídky. Zákonná práva z vadného plnění nejsou případnou zárukou omezena.`],
 ['10. SLEVOVÉ KÓDY', `10.1. Slevový kód lze použít pouze za podmínek uvedených při jeho vydání, zejména v době platnosti, minimální hodnotě objednávky, sortimentním omezení a případném omezení počtu použití.
