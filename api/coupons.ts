@@ -25,6 +25,7 @@ async function validateCode(rawCode:unknown,rawSecurity:unknown,rawItems:unknown
   if(Number(result.remainingValue)<=0)return{status:400,body:{valid:false,error:'Tato dárková karta již nemá žádný zůstatek.'}};
   return{status:200,body:{valid:true,code:result.code,type:'fixed',value:Number(result.remainingValue),categoryIds:[],giftVoucher:true}};
  }
+ if(String(r.note||'').startsWith('shipping-discount:')){const discountType=String(r.note).split(':')[1]==='percent'?'percent':'fixed';return{status:200,body:{valid:true,code:result.code,type:'shipping',value:Number(r.value),categoryIds:[],shippingDiscountType:discountType}};}
  if(String(r.note||'').startsWith('free-shipping:')||r.type==='shipping'){
   const note=String(r.note||'free-shipping:all'); const bits=note.split(':');
   const shippingScope=bits[1]==='carrier'?'carrier':'all'; const shippingCarrier=shippingScope==='carrier'?String(bits[2]||'').toUpperCase():'';
