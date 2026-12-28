@@ -21,14 +21,18 @@ const DEFAULT_SHIPPING: ShippingConfig = {
     DPD: { enabled: true, address: 105, pickup_point: 75, box: 75 },
     'Zásilkovna': { enabled: true, address: 89, pickup_point: 62, box: 62 },
     PenguinBox: { enabled: true, address: 59, pickup_point: 59, box: 59 },
+    GLS: { enabled: true, address: 68, pickup_point: 68, box: 68 },
+    BALIKOVNA: { enabled: true, address: 75, pickup_point: 64, box: 64 },
+    WEDO: { enabled: true, address: 75, pickup_point: 75, box: 75 },
   },
   personalPickup: { enabled: true, price: 0, label: 'Osobní odběr – Kroměříž' },
 };
 
 const normalize = (value: unknown): ShippingConfig => {
   const source = value as Partial<ShippingConfig> | null | undefined;
+  // Keep the standard carriers available even when an older saved config omitted them.
   const rawCarriers = source?.carriers && typeof source.carriers === 'object'
-    ? (source.initialized === true ? source.carriers : { ...DEFAULT_SHIPPING.carriers, ...source.carriers })
+    ? { ...DEFAULT_SHIPPING.carriers, ...source.carriers }
     : DEFAULT_SHIPPING.carriers;
 
   const carriers: Record<string, ShippingCarrierConfig> = {};
@@ -211,7 +215,7 @@ export const ShippingSettingsManager: React.FC = () => {
                       <Truck className="w-5 h-5" />
                     </div>
                     <div>
-                      <div className="font-bold text-[#2D2723]">{name}</div>
+                      <div className="font-bold text-[#2D2723]">{name === 'WEDO' ? 'One by Allegro' : name === 'BALIKOVNA' ? 'Balíkovna' : name}</div>
                       <div className="text-[11px] text-[#817469]">Přepravce pro objednávky</div>
                     </div>
                   </div>
