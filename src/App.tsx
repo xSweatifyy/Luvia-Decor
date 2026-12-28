@@ -36,6 +36,10 @@ const GiftCardShortcut: React.FC = () => { const { page, setPage, config, adminU
 const AppContent: React.FC = () => {
   const { page, setPage, config, adminUser } = useApp();
   const [analyticsConsent, setAnalyticsConsent] = useState(getCookieConsent() === 'all');
+  const [saleNow, setSaleNow] = useState(Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setSaleNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
+  const plannedSale = config.plannedSale;
+  const showSaleBanner = page !== 'admin' && Boolean(plannedSale?.enabled && new Date(plannedSale.startsAt).getTime() <= saleNow && new Date(plannedSale.endsAt).getTime() > saleNow);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [page]);
   useEffect(() => {
     const openTerms = () => setPage('terms'); const openPrivacy = () => setPage('privacy');
@@ -45,7 +49,7 @@ const AppContent: React.FC = () => {
     return () => { window.removeEventListener('open-terms', openTerms); window.removeEventListener('open-privacy', openPrivacy); document.removeEventListener('click', handleTermsClick, true); };
   }, [setPage]);
   if (config.maintenanceMode && page !== 'admin' && adminUser?.role !== 'admin') return <MaintenancePage />;
-  return <Suspense fallback={<div className="min-h-screen bg-[#FCFAF7] flex items-center justify-center"><div className="text-xs text-[#8C7355] font-semibold tracking-widest uppercase">Načítání…</div></div>}><div className="autumn-theme min-h-screen bg-[#FCFAF7] text-[#2D2723] flex flex-col font-sans selection:bg-[#8C7355] selection:text-white"><AutumnAtmosphere/><CouponApiCompat/><Navbar/><MaintenanceBanner/><GiftCardShortcut/><main className="flex-1">
+  return <Suspense fallback={<div className="min-h-screen bg-[#FCFAF7] flex items-center justify-center"><div className="text-xs text-[#8C7355] font-semibold tracking-widest uppercase">Načítání…</div></div>}><div className="autumn-theme min-h-screen bg-[#FCFAF7] text-[#2D2723] flex flex-col font-sans selection:bg-[#8C7355] selection:text-white"><AutumnAtmosphere/><CouponApiCompat/>{showSaleBanner && plannedSale && <div className="bg-rose-700 text-white text-center px-4 py-2.5 text-xs sm:text-sm font-semibold tracking-wide">{plannedSale.title || 'Časově omezená akce'} · sleva {plannedSale.discountPercent} % na celý sortiment (kromě dárkových karet)</div>}<Navbar/><MaintenanceBanner/><GiftCardShortcut/><main className="flex-1">
     {page === 'home' && <HomePage/>}
     {page === 'catalog' && <CatalogPage/>}
     {page === 'custom-order' && <><CustomOrderPage/><ConsultationTermsSection/></>}
