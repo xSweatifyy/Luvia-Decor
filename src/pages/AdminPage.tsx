@@ -18,7 +18,8 @@ import { MaintenanceBannerManager } from '../components/MaintenanceBannerManager
 import { useApp } from '../context/AppContext';
 import { NewsletterManager } from '../components/NewsletterManager';
 import { ChangelogManager } from '../components/ChangelogManager';
-import { AuditLogManager } from '../components/AuditLogManager';\nimport { PlannedSaleManager } from '../components/PlannedSaleManager';
+import { AuditLogManager } from '../components/AuditLogManager';
+import { PlannedSaleManager } from '../components/PlannedSaleManager';
 
 export const AdminPage: React.FC = () => {
   const { adminUser } = useApp();
