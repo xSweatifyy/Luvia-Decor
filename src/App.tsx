@@ -39,7 +39,7 @@ const AppContent: React.FC = () => {
   const [saleNow, setSaleNow] = useState(Date.now());
   useEffect(() => { const timer = window.setInterval(() => setSaleNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
   const plannedSale = config.plannedSale;
-  const showSaleBanner = page !== 'admin' && Boolean(plannedSale?.enabled && new Date(plannedSale.startsAt).getTime() <= saleNow && new Date(plannedSale.endsAt).getTime() > saleNow);
+  const showSaleBanner = page !== 'admin' && Boolean(plannedSale?.enabled && new Date(plannedSale.startsAt).getTime() <= saleNow && (!plannedSale.endsAt || new Date(plannedSale.endsAt).getTime() > saleNow));
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [page]);
   useEffect(() => {
     const openTerms = () => setPage('terms'); const openPrivacy = () => setPage('privacy');
