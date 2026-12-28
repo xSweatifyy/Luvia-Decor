@@ -5,7 +5,8 @@ import { Coupon } from '../types';
 import { createGiftCardPdf } from '../utils/giftCardPdf';
 
 type Topup = { id: string; code: string; amount: number; email: string; status: string; created_at: string };
-const MIN = 200;
+const MIN_CREATE = 50;
+const MIN_TOPUP = 200;
 const money = (n: number) => Number(n || 0).toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const makeCode = () => `LUVIA-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 const designs = [
@@ -66,7 +67,7 @@ export const GiftVoucherManager: React.FC = () => {
     const c = code.trim().toUpperCase();
     const a = Number(value);
     if (!paid) return addToast('error', 'Nejdříve potvrďte platbu', 'Kartu vytvářejte až po zaplacení objednávky.');
-    if (!c || !Number.isFinite(a) || a < MIN) return addToast('error', 'Chybí údaje', `Kód a částka od ${MIN} Kč jsou povinné.`);
+    if (!c || !Number.isFinite(a) || a < MIN_CREATE) return addToast('error', 'Chybí údaje', `Kód a částka od ${MIN_CREATE} Kč jsou povinné.`);
     setBusy('create');
     try {
       const r = await fetch('/api/coupons', {
@@ -124,10 +125,10 @@ export const GiftVoucherManager: React.FC = () => {
   };
 
   const recharge = async (v: Coupon) => {
-    const raw = window.prompt(`Kolik Kč chcete připsat na ${v.code}? Minimum je ${MIN} Kč.`);
+    const raw = window.prompt(`Kolik Kč chcete připsat na ${v.code}? Minimum je ${MIN_TOPUP} Kč.`);
     if (raw === null) return;
     const a = Number(raw);
-    if (!Number.isFinite(a) || a < MIN) return addToast('error', 'Neplatná částka', `Dobití musí být alespoň ${MIN} Kč.`);
+    if (!Number.isFinite(a) || a < MIN_TOPUP) return addToast('error', 'Neplatná částka', `Dobití musí být alespoň ${MIN_TOPUP} Kč.`);
     setBusy(v.id);
     try {
       const r = await fetch('/api/coupons?action=admin-adjust-balance', {
@@ -203,7 +204,7 @@ export const GiftVoucherManager: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-5 rounded-2xl bg-[#FAF6F0] border border-[#E3DACF]">
         <div><label className="block text-[11px] font-semibold mb-1">Kód karty *</label><div className="flex gap-2"><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="LUVIA-AB12-CD34" className="min-w-0 flex-1 px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs font-bold" /><button type="button" onClick={() => setCode(makeCode())} className="px-3 rounded-xl border bg-white"><Shuffle className="w-4 h-4" /></button></div></div>
-        <div><label className="block text-[11px] font-semibold mb-1">Částka *</label><input type="number" min="200" step="0.01" value={value} onChange={e => setValue(e.target.value)} placeholder="500" className="w-full px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs" /></div>
+        <div><label className="block text-[11px] font-semibold mb-1">Částka *</label><input type="number" min="50" step="0.01" value={value} onChange={e => setValue(e.target.value)} placeholder="500" className="w-full px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs" /></div>
         <div><label className="block text-[11px] font-semibold mb-1"><Palette className="w-3 h-3 inline mr-1" />Vzhled</label><select value={design} onChange={e => setDesign(e.target.value)} className="w-full px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs font-semibold">{designs.map(d => <option key={d[0]} value={d[0]}>{d[1]}</option>)}</select></div>
         <label className="flex items-center gap-2 text-[11px] font-semibold self-end pb-2"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} />Objednávka je zaplacená</label>
         <button type="button" disabled={busy === 'create' || !paid} onClick={create} className="self-end px-4 py-2.5 rounded-xl bg-[#2D2723] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-40"><Plus className="w-4 h-4" />Vytvořit kartu + PDF</button>
