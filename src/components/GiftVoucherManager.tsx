@@ -23,6 +23,8 @@ export const GiftVoucherManager: React.FC = () => {
   const [value, setValue] = useState('');
   const [design, setDesign] = useState('obsidian');
   const [paid, setPaid] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState('');
+  const [paymentInfo, setPaymentInfo] = useState<{ qrUrl: string; variableSymbol: string; amount: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -63,10 +65,31 @@ export const GiftVoucherManager: React.FC = () => {
     }
   };
 
+  const requestPayment = async () => {
+    const amount = Number(value);
+    const email = recipientEmail.trim().toLowerCase();
+    if (!Number.isFinite(amount) || amount < MIN_CREATE) return addToast('error', 'Neplatná částka', `Dárková karta musí mít hodnotu alespoň ${MIN_CREATE} Kč.`);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return addToast('error', 'E-mail zákazníka', 'Zadejte platný e-mail příjemce.');
+    setBusy('payment');
+    try {
+      const r = await fetch('/api/coupons?action=admin-payment-request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, email, adminEmail: adminUser?.email, adminName: adminUser?.name }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(d?.error || 'Platební výzvu se nepodařilo odeslat.');
+      setPaymentInfo({ qrUrl: d.qrUrl, variableSymbol: d.variableSymbol, amount });
+      addToast('success', 'Platební údaje odeslány', `E-mail byl odeslán zákazníkovi a v kopii administrátorovi ${adminUser?.email || ''}.`);
+    } catch (e: any) {
+      addToast('error', 'Platba dárkové karty', e?.message || 'Chyba.');
+    } finally { setBusy(null); }
+  };
+
   const create = async () => {
     const c = code.trim().toUpperCase();
     const a = Number(value);
-    if (!paid) return addToast('error', 'Nejdříve potvrďte platbu', 'Kartu vytvářejte až po zaplacení objednávky.');
+    if (!paid) return addToast('error', 'Nejdříve potvrďte platbu', 'Kartu vytvářejte až po skutečném přijetí platby.');
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientEmail.trim())) return addToast('error', 'E-mail zákazníka', 'Zadejte platný e-mail příjemce.');
     if (!c || !Number.isFinite(a) || a < MIN_CREATE) return addToast('error', 'Chybí údaje', `Kód a částka od ${MIN_CREATE} Kč jsou povinné.`);
     setBusy('create');
     try {
@@ -77,9 +100,16 @@ export const GiftVoucherManager: React.FC = () => {
       const d = await r.json().catch(() => null);
       if (!r.ok) throw new Error(d?.error || 'Dárkovou kartu se nepodařilo vytvořit.');
       await createPdf(d.code || c, a, d.securityCode || '');
-      setCode(''); setValue(''); setPaid(false);
+      try {
+        const mail = await fetch('/api/coupons?action=send-gift-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: d.code || c, email: recipientEmail.trim(), adminEmail: adminUser?.email, adminName: adminUser?.name }) });
+        const mailData = await mail.json().catch(() => null);
+        if (!mail.ok) throw new Error(mailData?.error || 'E-mail se nepodařilo odeslat.');
+        addToast('success', 'Karta vytvořena a potvrzení odesláno', `Karta ${c} · ${money(a)} Kč · kopie administrátorovi ${adminUser?.email || ''}`);
+      } catch (mailError: any) {
+        addToast('error', 'Karta vytvořena, e-mail neodeslán', mailError?.message || 'Zkontrolujte nastavení e-mailu.');
+      }
+      setCode(''); setValue(''); setPaid(false); setRecipientEmail(''); setPaymentInfo(null);
       await load();
-      addToast('success', 'Karta vytvořena a PDF uloženo', `${c} · ${money(a)} Kč`);
     } catch (e: any) {
       addToast('error', 'Dárková karta', e?.message || 'Chyba.');
     } finally { setBusy(null); }
@@ -202,14 +232,20 @@ export const GiftVoucherManager: React.FC = () => {
         <button type="button" onClick={load} className="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2"><RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />Obnovit</button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-5 rounded-2xl bg-[#FAF6F0] border border-[#E3DACF]">
+      <div className="grid grid-cols-1 md:grid-cols-6 gap-3 p-5 rounded-2xl bg-[#FAF6F0] border border-[#E3DACF]">
         <div><label className="block text-[11px] font-semibold mb-1">Kód karty *</label><div className="flex gap-2"><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="LUVIA-AB12-CD34" className="min-w-0 flex-1 px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs font-bold" /><button type="button" onClick={() => setCode(makeCode())} className="px-3 rounded-xl border bg-white"><Shuffle className="w-4 h-4" /></button></div></div>
         <div><label className="block text-[11px] font-semibold mb-1">Částka *</label><input type="number" min="50" step="0.01" value={value} onChange={e => setValue(e.target.value)} placeholder="500" className="w-full px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs" /></div>
+        <div><label className="block text-[11px] font-semibold mb-1">E-mail zákazníka *</label><input type="email" value={recipientEmail} onChange={e => setRecipientEmail(e.target.value)} placeholder="zakaznik@email.cz" className="w-full px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs" /></div>
         <div><label className="block text-[11px] font-semibold mb-1"><Palette className="w-3 h-3 inline mr-1" />Vzhled</label><select value={design} onChange={e => setDesign(e.target.value)} className="w-full px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-xs font-semibold">{designs.map(d => <option key={d[0]} value={d[0]}>{d[1]}</option>)}</select></div>
         <label className="flex items-center gap-2 text-[11px] font-semibold self-end pb-2"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} />Platba přijata / ověřena v administraci</label>
+        <button type="button" disabled={busy === 'payment' || busy === 'create'} onClick={requestPayment} className="self-end px-4 py-2.5 rounded-xl border border-[#8C7355] text-[#5C4830] text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-40"><WalletCards className="w-4 h-4" />{busy === 'payment' ? 'Odesílám…' : 'Zaplatit přes administraci'}</button>
         <button type="button" disabled={busy === 'create' || !paid} onClick={create} className="self-end px-4 py-2.5 rounded-xl bg-[#2D2723] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-40"><Plus className="w-4 h-4" />Potvrdit platbu a vytvořit kartu + PDF</button>
       </div>
 
+      {paymentInfo && <div className="p-5 rounded-2xl border border-[#D8C6A8] bg-[#FAF6F0] flex flex-col sm:flex-row items-center gap-5">
+        <img src={paymentInfo.qrUrl} alt="QR platba dárkové karty" className="w-44 h-44 rounded-xl border bg-white p-2" />
+        <div className="text-sm space-y-2"><h3 className="font-bold text-[#2D2723]">Platební výzva odeslána zákazníkovi</h3><p>Částka: <strong>{money(paymentInfo.amount)} Kč</strong></p><p>Variabilní symbol: <strong>{paymentInfo.variableSymbol}</strong></p><p className="text-xs text-[#7B6E63]">QR kód a platební údaje byly odeslány na e-mail zákazníka. Po připsání platby označte platbu jako přijatou a vytvořte kartu.</p><button type="button" onClick={() => setPaid(true)} className="px-4 py-2 rounded-xl bg-[#2D2723] text-white text-xs font-bold">Platba přijata – pokračovat k vytvoření karty</button></div>
+      </div>}
       {vouchers.length > 0 && <div className="space-y-3">{vouchers.map(v => <div key={v.id} className="p-4 rounded-2xl border border-[#E8DFC8] bg-[#FAFAF8]"><div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"><div><div className="flex flex-wrap items-center gap-2"><b className="text-sm">{v.code}</b><span className={`text-[10px] px-2 py-1 rounded-full font-bold ${v.active ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'}`}>{v.active ? 'Aktivní' : 'Neaktivní'}</span></div><p className="text-[11px] text-stone-500 mt-1">Původně {money(Number(v.originalValue ?? v.value))} Kč · <strong className="text-[#8C7355]">Zůstatek {money(Number(v.remainingValue ?? v.value))} Kč</strong></p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => downloadExistingPdf(v)} className="px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1"><Download className="w-3.5 h-3.5" />PDF</button><button type="button" disabled={busy === v.id} onClick={() => sendGiftEmail(v)} className="px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1"><Mail className="w-3.5 h-3.5" />Odeslat e-mailem</button><button type="button" disabled={busy === v.id} onClick={() => recharge(v)} className="px-3 py-1.5 rounded-lg border text-[11px] font-semibold"><WalletCards className="w-3.5 h-3.5 inline mr-1" />Dobít...</button><button type="button" disabled={busy === v.id} onClick={() => toggle(v)} className="px-3 py-1.5 rounded-lg border text-[11px] font-semibold"><Power className="w-3.5 h-3.5 inline mr-1" />{v.active ? 'Deaktivovat' : 'Aktivovat'}</button><button type="button" disabled={busy === v.id} onClick={() => remove(v)} className="px-3 py-1.5 rounded-lg border border-red-200 text-red-600 text-[11px] font-semibold"><Trash2 className="w-3.5 h-3.5 inline mr-1" />Smazat</button></div></div></div>)}</div>}
 
       <div className="pt-2 relative z-20 pointer-events-auto"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold text-[#2D2723]">Čekající žádosti o dobití</h3><button type="button" onClick={load} disabled={loading} className="relative z-30 pointer-events-auto px-3 py-1.5 rounded-lg border text-[11px] font-bold disabled:opacity-50"><RefreshCw className={`w-3.5 h-3.5 inline mr-1 ${loading ? 'animate-spin' : ''}`} />Načíst žádosti</button></div>{topups.length === 0 ? <p className="text-xs text-stone-500 mt-2">Žádné čekající žádosti.</p> : <div className="mt-3 space-y-2">{topups.map(t => <div key={t.id} className="relative z-20 p-3 rounded-xl border flex items-center justify-between gap-3 pointer-events-auto"><div><b className="text-xs">{t.code}</b><span className="text-xs text-stone-500 ml-2">{money(t.amount)} Kč · {t.email}</span></div><div className="flex gap-2"><button type="button" title={t.status !== 'confirmed' ? 'E-mail lze odeslat až po potvrzení dobití.' : 'Odeslat potvrzení e-mailem'} disabled={busy === t.id || t.status !== 'confirmed'} onClick={() => sendTopupEmail(t)} className="relative z-30 pointer-events-auto px-3 py-1.5 rounded-lg bg-[#2D2723] text-white text-[11px] font-bold disabled:opacity-40"><Mail className="w-3.5 h-3.5 inline mr-1" />Odeslat e-mail</button><button type="button" disabled={busy === t.id || t.status !== 'pending'} onClick={() => confirmTopup(t)} className="relative z-30 pointer-events-auto px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold disabled:opacity-40"><Check className="w-3.5 h-3.5 inline mr-1" />Potvrdit</button><button type="button" disabled={busy === t.id || t.status !== 'pending'} onClick={() => cancelTopup(t) } className="relative z-30 pointer-events-auto px-3 py-1.5 rounded-lg bg-stone-100 text-stone-700 text-[11px] font-bold disabled:opacity-40"><X className="w-3.5 h-3.5 inline mr-1" />Zrušit</button></div></div>)}</div>}</div>
