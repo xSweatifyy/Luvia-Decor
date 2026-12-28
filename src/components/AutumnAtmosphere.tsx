@@ -15,7 +15,7 @@ export const AutumnAtmosphere: React.FC = () => {
   if (page === 'admin') return null;
 
   return (
-    <div className="winter-atmosphere" aria-hidden="true">
+    <div className="winter-atmosphere winter-january" aria-hidden="true">
       <div className="winter-snow-field">
         {snowflakes.map((flake) => (
           <span key={flake.id} className="winter-snowflake" style={{
@@ -25,31 +25,9 @@ export const AutumnAtmosphere: React.FC = () => {
           }}>❄</span>
         ))}
       </div>
-      <div className="winter-edge winter-edge-left">
-        <span className="winter-hanging-ball ball-red">✦</span>
-        <span className="winter-hanging-ball ball-gold">❄</span>
-        <span className="winter-hanging-ball ball-blue">✦</span>
-        <span className="winter-hanging-ball ball-red">❄</span>
-      </div>
-      <div className="winter-edge winter-edge-right">
-        <span className="winter-hanging-ball ball-gold">❄</span>
-        <span className="winter-hanging-ball ball-red">✦</span>
-        <span className="winter-hanging-ball ball-blue">❄</span>
-        <span className="winter-hanging-ball ball-gold">✦</span>
-      </div>
-      <div className="winter-tree" role="img" aria-label="Vánoční stromek s českými tradičními ozdobami">
-        <div className="winter-tree-star">★</div>
-        <div className="winter-tree-top"></div>
-        <div className="winter-tree-middle"></div>
-        <div className="winter-tree-bottom"></div>
-        <span className="tree-bauble bauble-a"></span><span className="tree-bauble bauble-b"></span>
-        <span className="tree-bauble bauble-c"></span><span className="tree-bauble bauble-d"></span>
-        <span className="tree-bauble bauble-e"></span><span className="tree-bauble bauble-f"></span>
-        <span className="tree-bauble bauble-g"></span><span className="tree-bauble bauble-h"></span>
-        <span className="tree-garland garland-one"></span><span className="tree-garland garland-two"></span>
-        <span className="winter-tree-trunk"></span>
-        <span className="winter-tree-gifts">🎁 🎁</span>
-      </div>
+      <div className="winter-frost-glow winter-frost-left" />
+      <div className="winter-frost-glow winter-frost-right" />
+      <div className="winter-ground-haze" />
     </div>
   );
 };
