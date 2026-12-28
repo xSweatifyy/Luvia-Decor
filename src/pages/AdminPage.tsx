@@ -32,7 +32,8 @@ export const AdminPage: React.FC = () => {
   const [active, setActive] = useState<'main' | 'images' | 'statuses' | 'invoices' | 'audit' | 'maintenance' | 'discounts' | 'giftcards' | 'shippingcoupons' | 'shipping' | 'newsletter' | 'changelog' | 'auditlog' | 'plannedSales'>('main');
   const tabs = [
     { id: 'main' as const, label: 'Přehled administrace', icon: LayoutDashboard },
-    { id: 'discounts' as const, label: 'Slevové kódy', icon: Tag },\n    { id: 'plannedSales' as const, label: 'Plánované akce', icon: Percent },
+    { id: 'discounts' as const, label: 'Slevové kódy', icon: Tag },
+    { id: 'plannedSales' as const, label: 'Plánované akce', icon: Percent },
     { id: 'giftcards' as const, label: 'Dárkové karty / vouchery', icon: Gift },
     { id: 'shipping' as const, label: 'Ceny dopravy', icon: Truck },
     { id: 'shippingcoupons' as const, label: 'Doprava zdarma', icon: Truck },
