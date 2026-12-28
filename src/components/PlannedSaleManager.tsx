@@ -34,8 +34,8 @@ export const PlannedSaleManager: React.FC = () => {
     if (!saved) return 'Žádná akce není nastavena.';
     if (!saved.enabled) return 'Akce je pozastavená.';
     const start = new Date(saved.startsAt).getTime();
-    const end = new Date(saved.endsAt).getTime();
-    if (Number.isNaN(start) || Number.isNaN(end)) return 'Neplatné datum akce.';
+    const end = saved.endsAt ? new Date(saved.endsAt).getTime() : Infinity;
+    if (Number.isNaN(start) || (saved.endsAt && Number.isNaN(end))) return 'Neplatné datum akce.';
     if (clock < start) return 'Naplánováno – sleva se spustí automaticky.';
     if (clock < end) return 'Akce právě probíhá.';
     return 'Akce již skončila.';
@@ -49,17 +49,17 @@ export const PlannedSaleManager: React.FC = () => {
       addToast('error', 'Neplatná sleva', 'Zadejte procentní slevu větší než 0 a menší než 100.');
       return;
     }
-    if (!startsAt || !endsAt || !Number.isFinite(new Date(startsAt).getTime()) || !Number.isFinite(new Date(endsAt).getTime())) {
-      addToast('error', 'Chybí termín', 'Vyplňte začátek i konec plánované akce.');
+    if (!startsAt || !Number.isFinite(new Date(startsAt).getTime()) || (endsAt && !Number.isFinite(new Date(endsAt).getTime()))) {
+      addToast('error', 'Chybí termín', 'Vyplňte platný začátek akce.');
       return;
     }
-    if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+    if (endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
       addToast('error', 'Neplatné období', 'Konec akce musí být později než její začátek.');
       return;
     }
     setSaving(true);
     try {
-      await updateConfigState({ plannedSale: { enabled, title: title.trim() || 'Časově omezená akce', discountPercent: percent, startsAt: toIso(startsAt), endsAt: toIso(endsAt) } });
+      await updateConfigState({ plannedSale: { enabled, title: title.trim() || 'Časově omezená akce', discountPercent: percent, startsAt: toIso(startsAt), endsAt: endsAt ? toIso(endsAt) : null } });
       addToast('success', 'Plánovaná akce uložena', 'Ceny se automaticky změní v nastaveném termínu a po skončení se vrátí zpět.');
     } catch (error: any) {
       addToast('error', 'Akci se nepodařilo uložit', error?.message || 'Zkuste to znovu.');
@@ -90,13 +90,13 @@ export const PlannedSaleManager: React.FC = () => {
       </div>
       <div className="rounded-2xl border border-[#E8DFC8] bg-[#FAF8F5] p-4 sm:p-5 space-y-2">
         <div className="flex items-center justify-between gap-3"><span className="text-xs font-bold uppercase tracking-wide text-[#8C7355]">Stav aktuální akce</span><span className="text-xs font-semibold text-[#2D2723]">{status}</span></div>
-        {saved && <p className="text-xs text-[#7B6E63]">{saved.title} · sleva {saved.discountPercent} % · {new Date(saved.startsAt).toLocaleString('cs-CZ')} – {new Date(saved.endsAt).toLocaleString('cs-CZ')}</p>}
+        {saved && <p className="text-xs text-[#7B6E63]">{saved.title} · sleva {saved.discountPercent} % · {new Date(saved.startsAt).toLocaleString('cs-CZ')} – {saved.endsAt ? new Date(saved.endsAt).toLocaleString('cs-CZ') : 'do ručního ukončení'}</p>}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label className="text-xs font-semibold text-[#5C5046]">Název akce<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Např. Novoroční výprodej" className="mt-1.5 w-full rounded-xl border border-[#E3DACF] bg-white px-3 py-3 text-sm"/></label>
         <label className="text-xs font-semibold text-[#5C5046]">Výše slevy (%)<span className="relative block"><input type="number" min="1" max="99" step="0.1" value={discountPercent} onChange={e=>setDiscountPercent(e.target.value)} className="mt-1.5 w-full rounded-xl border border-[#E3DACF] bg-white px-3 py-3 pr-10 text-sm"/><Percent className="absolute right-3 top-4 w-4 h-4 text-stone-400"/></span></label>
         <label className="text-xs font-semibold text-[#5C5046]">Začátek akce<input type="datetime-local" value={startsAt} onChange={e=>setStartsAt(e.target.value)} className="mt-1.5 w-full rounded-xl border border-[#E3DACF] bg-white px-3 py-3 text-sm"/></label>
-        <label className="text-xs font-semibold text-[#5C5046]">Konec akce<input type="datetime-local" value={endsAt} onChange={e=>setEndsAt(e.target.value)} className="mt-1.5 w-full rounded-xl border border-[#E3DACF] bg-white px-3 py-3 text-sm"/></label>
+        <label className="text-xs font-semibold text-[#5C5046]">Konec akce (volitelné)<input type="datetime-local" value={endsAt} onChange={e=>setEndsAt(e.target.value)} className="mt-1.5 w-full rounded-xl border border-[#E3DACF] bg-white px-3 py-3 text-sm"/><span className="block mt-1 text-[10px] font-normal text-stone-500">Bez konce poběží akce až do ručního vypnutí.</span></label>
       </div>
       <label className="flex items-start gap-3 rounded-xl border border-[#E8DFC8] p-4 cursor-pointer"><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)} className="mt-0.5 accent-[#8C7355]"/><span><b className="block text-xs text-[#2D2723]">Akce je aktivní</b><span className="block text-[11px] text-[#7B6E63] mt-1">Pokud je vypnutá, plán se uloží, ale ceny se nezmění.</span></span></label>
       <div className="rounded-2xl border border-[#E8DFC8] p-4 space-y-2">
