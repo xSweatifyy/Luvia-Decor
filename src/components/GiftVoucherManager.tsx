@@ -89,7 +89,7 @@ export const GiftVoucherManager: React.FC = () => {
     const c = code.trim().toUpperCase();
     const a = Number(value);
     if (!paid) return addToast('error', 'Nejdříve potvrďte platbu', 'Kartu vytvářejte až po skutečném přijetí platby.');
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientEmail.trim())) return addToast('error', 'E-mail zákazníka', 'Zadejte platný e-mail příjemce.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())) return addToast('error', 'E-mail zákazníka', 'Zadejte platný e-mail příjemce.');
     if (!c || !Number.isFinite(a) || a < MIN_CREATE) return addToast('error', 'Chybí údaje', `Kód a částka od ${MIN_CREATE} Kč jsou povinné.`);
     setBusy('create');
     try {
