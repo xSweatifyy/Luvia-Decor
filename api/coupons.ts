@@ -61,8 +61,8 @@ async function handler(req:VercelRequest,res:VercelResponse){if(req.method==='OP
   const adminEmail=String(req.body?.adminEmail||'').trim().toLowerCase();
   const adminName=String(req.body?.adminName||'Administrátor').replace(/[<>]/g,'');
   if(!Number.isFinite(amount)||amount<50)return send(res,400,{error:'Částka musí být alespoň 50 Kč.'});
-  if(!to||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to))return send(res,400,{error:'Zadejte platný e-mail zákazníka.'});
-  if(!adminEmail||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(adminEmail))return send(res,400,{error:'Nepodařilo se zjistit e-mail přihlášeného administrátora.'});
+  if(!to||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))return send(res,400,{error:'Zadejte platný e-mail zákazníka.'});
+  if(!adminEmail||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail))return send(res,400,{error:'Nepodařilo se zjistit e-mail přihlášeného administrátora.'});
   const variableSymbol=String(Date.now()).slice(-10);
   const iban='CZ7955000000000963625011';
   const formattedAmount=amount.toFixed(2);
