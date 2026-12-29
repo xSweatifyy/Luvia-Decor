@@ -20,7 +20,6 @@ const fixedShipping = (carrier: string, method: string, country: string, items: 
   const configuredKeys: string[] = Array.isArray(shippingConfig?._configuredCarrierKeys) ? shippingConfig._configuredCarrierKeys : [];
   if (shippingConfig?.carriers?.[carrier]?.enabled === false) return null;
   // A carrier missing from the saved admin config uses its default rates instead of being rejected.
-  if (country === 'SK') return carrier === 'ZASILKOVNA' ? 0 : null;
   if (carrier === 'PPL' && !isPplAllowed(items)) return null;
   if (carrier === 'PENGUINBOX') { if (configuredKeys.length && !configuredKeys.includes('PENGUINBOX')) return null; const amount = shippingConfig?.carriers?.PENGUINBOX?.box; return method === 'box' ? (configuredKeys.includes('PENGUINBOX') && amount != null ? Math.max(0, Number(amount)) : 59) : null; }
   if (carrier === 'ZASILKOVNA' && method === 'address') { const weight = items.reduce((sum:number, item:any) => sum + Math.max(0, Number(item.weight || 0)) * Math.max(1, Math.floor(Number(item.quantity) || 1)), 0); if (weight > 5) return null; }
@@ -30,6 +29,7 @@ const fixedShipping = (carrier: string, method: string, country: string, items: 
     const amount = carrierConfig?.[key];
     return amount == null || !Number.isFinite(Number(amount)) ? null : Math.max(0, Number(amount));
   }
+  if (country === 'SK') { if (carrier !== 'ZASILKOVNA') return null; return method === 'address' ? 179 : 99; }
   const cfg = FIXED_SHIPPING[carrier]; if (!cfg) return null;
   const base = method === 'address' ? cfg.address : cfg.pickup;
   if (base == null) return null;
@@ -94,9 +94,9 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     else { const carrierConfig = shippingConfig.carriers[carrier] || null; if (!carrierConfig || carrierConfig.enabled === false) return res.status(400).json({ error: 'Zvolený dopravce není dostupný.' }); if (!['address','pickup_point','box'].includes(deliveryMethod)) return res.status(400).json({ error: 'Neplatný způsob doručení.' }); if ((deliveryMethod === 'pickup_point' || deliveryMethod === 'box') && !String(delivery?.pickupPoint || '').trim()) return res.status(400).json({ error: 'Je nutné vybrat výdejní místo nebo box.' }); if (deliveryMethod === 'address' && (!String(customer.street || '').trim() || !String(customer.city || '').trim() || !String(customer.zip || '').trim())) return res.status(400).json({ error: 'Pro doručení na adresu je nutné vyplnit celou adresu.' }); }
     let subtotal = 0;
     const orderItems = items.map((item: any) => { const price = Math.max(0, Number(item.price) || 0); const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1)); subtotal += price * quantity; return { productId: item.productId || item.id || 'custom', title: String(item.title || ''), price, quantity, imageUrl: item.imageUrl || '', customNote: item.customNote || '', category: String(item.category || ''), weight: Number(item.weight || 0) }; });
-    let shipping = deliveryMethod === 'personal_pickup' || isEmailDelivery ? 0 : 0;
-    if (deliveryMethod !== 'personal_pickup' && !isEmailDelivery) { const country = String(delivery?.country || customer.country || '').toLowerCase().includes('sk') || String(customer.country || '').toLowerCase().includes('slov') ? 'SK' : 'CZ'; const fixed = fixedShipping(carrier, deliveryMethod, country, orderItems, shippingConfig); if (fixed == null) return res.status(400).json({ error: carrier === 'PPL' ? 'PPL je dostupné pouze pro vybrané kategorie.' : carrier === 'ZASILKOVNA' && deliveryMethod === 'address' ? 'Zásilkovna na adresu je dostupná pouze do 5 kg.' : 'Zvolený způsob dopravy není pro tuto objednávku dostupný.' }); const selectedPrice = Number(delivery?.shippingPrice); shipping = Number.isFinite(selectedPrice) && selectedPrice >= 0 ? selectedPrice : fixed; }
-    else if (deliveryMethod === 'personal_pickup') { const selectedPrice = Number(delivery?.shippingPrice); shipping = Number.isFinite(selectedPrice) && selectedPrice >= 0 ? selectedPrice : Math.max(0, Number(shippingConfig.personalPickup?.price || 0)); }
+    let shipping = 0;
+    if (deliveryMethod === 'personal_pickup') { shipping = Math.max(0, Number(shippingConfig.personalPickup?.price || 0)); }
+    else if (!isEmailDelivery) { const country = String(delivery?.country || customer.country || '').toLowerCase().includes('sk') || String(customer.country || '').toLowerCase().includes('slov') ? 'SK' : 'CZ'; const fixed = fixedShipping(carrier, deliveryMethod, country, orderItems, shippingConfig); if (fixed == null) return res.status(400).json({ error: carrier === 'PPL' ? 'PPL je dostupné pouze pro vybrané kategorie.' : carrier === 'ZASILKOVNA' && deliveryMethod === 'address' ? 'Zásilkovna na adresu je dostupná pouze do 5 kg.' : 'Zvolený způsob dopravy není pro tuto objednávku dostupný.' }); shipping = fixed; }
     let discount = 0; let appliedCouponCode: string | undefined; let voucherConsumed = 0; let voucherId: string | undefined; let shippingDiscount = 0; let couponUseId: string | undefined; let couponUseReserved = false;
     // Prázdné nebo pouze bílé znaky nesmí být považovány za zadaný slevový kód.
     const submittedCouponCode = String(couponCode ?? '').trim();
