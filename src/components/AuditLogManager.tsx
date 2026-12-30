@@ -45,13 +45,13 @@ export const AuditLogManager: React.FC<{ adminUser: AdminUser }> = ({ adminUser 
     const quote = (value: unknown) => {
       let text = String(value ?? '');
       // Prevent spreadsheet formula injection in values originating from audit records.
-      if (/^[\\s]*[=+@-]/.test(text)) text = "'" + text;
+      if (/^[\s]*[=+@-]/.test(text)) text = "'" + text;
       return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = [['Datum','Účet','Jméno','Akce','Podrobnosti','IP adresa','Prohlížeč'],
       ...filtered.map(e => [new Date(e.createdAt).toLocaleString('cs-CZ'),e.actorEmail,e.actorName,e.action,e.details,e.ipAddress,e.userAgent])];
-    const csv = rows.map(row => row.map(quote).join(';')).join('\\r\\n');
-    const blob = new Blob(['\\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const csv = rows.map(row => row.map(quote).join(';')).join('\r\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = 'luvia-audit-protokol.csv';
