@@ -16,7 +16,7 @@ Nastavit v projektu `luvia-decor`:
 - `TRELL_SYNC_WRITE_ENABLED`: ponechat `false` během testování; `true` až po kontrole SKU a ověření zálohy.
 
 ## Endpoint
-`POST /api/trell-sync`
+`POST /api/orders?action=trell-sync`
 
 ### 1) Náhled příjemky / výdejky
 ```json
