@@ -124,6 +124,7 @@ export const TrellExportManager: React.FC = () => {
   const buildTrellXml = () => {
     const grouped = new Map<string, Product[]>();
     for (const product of exportProducts) {
+      if (product.stockQuantity === undefined || product.stockQuantity === null || !Number.isFinite(Number(product.stockQuantity))) throw new Error('Produkt „' + product.title + '“ nemá vyplněné skladové množství.');
       const category = getCategoryName(product, categories);
       grouped.set(category, [...(grouped.get(category) || []), product]);
     }
@@ -131,7 +132,7 @@ export const TrellExportManager: React.FC = () => {
     <kategorie_desc>${xmlEscape(category)}</kategorie_desc>
 ${items.map(product => `    <item>
       <item_name>${xmlEscape(product.title)}</item_name>
-      <item_kusu>${Math.max(0, Math.floor(Number(product.stockQuantity) || 0))}</item_kusu>
+      <item_kusu>${Math.max(0, Math.floor(Number(product.stockQuantity)))}</item_kusu>
       <item_price>${Number(product.saleOriginalPrice ?? product.price ?? 0).toFixed(2).replace('.', ',')}</item_price>
       <item_sklad>${Math.max(1, Math.floor(Number(product.warehouseId) || 1))}</item_sklad>
       <item_code>${xmlEscape(product.sku || product.id)}</item_code>
@@ -193,7 +194,8 @@ ${items.map(product => `    <item>
     const failures: string[] = [];
     try {
       for (const item of importItems) {
-        const matches = products.filter(product => product.sku === item.code);
+        const selectedId = skuMapping[item.code];
+        const matches = selectedId ? products.filter(product => product.id === selectedId) : products.filter(product => product.sku === item.code);
         const match = matches.length === 1 ? matches[0] : undefined;
         if (matches.length > 1) { ambiguous++; continue; }
         if (!match) { unmatched++; continue; }
@@ -209,9 +211,8 @@ ${items.map(product => `    <item>
         }
       }
       setNotice(`Import dokončen: aktualizováno ${updated} produktů; nenalezeno ${unmatched}; nejednoznačné párování ${ambiguous}; chyby zápisu ${failures.length}.`);
-      if (failures.length) setError('Nepodařilo se uložit: ' + failures.slice(0, 8).join(' | '));
-      setImportItems([]);
-      setImportFilename('');
+      if (failures.length || unmatched || ambiguous) setError('Část importu nebyla bezpečně provedena. Opravte párování nebo chyby a import zopakujte.');
+      else { setImportItems([]); setImportFilename(''); setSkuMapping({}); }
     } finally {
       setImporting(false);
     }
@@ -282,14 +283,14 @@ ${items.map(product => `    <item>
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-5">
         <div className="flex items-center gap-2 text-[#2D2723]"><FileSpreadsheet className="h-5 w-5" /><h3 className="font-bold">Export Luvia Decor → TRELL</h3></div>
         <p className="mt-2 text-sm text-[#75685d]">XML podle struktury dodaného souboru TRELL a rozšířený CSV s popisy, rozměry a materiálem.</p>
-        <button type="button" onClick={() => { downloadFile('Luvia-Decor-TRELL.xml', buildTrellXml(), 'application/xml;charset=utf-8'); setNotice('XML export byl připraven.'); }} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2723] px-4 py-3 text-sm font-bold text-white hover:bg-[#493d34]"><Download className="h-4 w-4" /> Stáhnout TRELL XML</button>
+        <button type="button" onClick={() => { try { downloadFile('Luvia-Decor-TRELL.xml', buildTrellXml(), 'application/xml;charset=utf-8'); setError(''); setNotice('XML export byl připraven.'); } catch (e: any) { setError(e?.message || 'XML export se nepodařil.'); } }} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2723] px-4 py-3 text-sm font-bold text-white hover:bg-[#493d34]"><Download className="h-4 w-4" /> Stáhnout TRELL XML</button>
         <button type="button" onClick={() => downloadFile('Luvia-Decor-TRELL.csv', buildCsv(), 'text/csv;charset=utf-8')} className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#cbbba9] px-4 py-3 text-sm font-bold text-[#2D2723] hover:bg-[#f7f3ee]"><Download className="h-4 w-4" /> Stáhnout rozšířený CSV</button>
       </div>
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-5">
         <div className="flex items-center gap-2 text-[#2D2723]"><Upload className="h-5 w-5" /><h3 className="font-bold">Import TRELL → Luvia Decor</h3></div>
-        <p className="mt-2 text-sm text-[#75685d]">Nahrajte export skladových karet z TRELLu ve formátu XML podle dodané ukázky. Import páruje produkty podle kódu, případně jednoznačného názvu.</p>
-        <label className="mt-4 block text-sm font-semibold text-[#51463e]">Soubor TRELL XML
-          <input type="file" accept=".xml,text/xml,application/xml" onChange={event => void loadImportFile(event.target.files?.[0])} className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#f0e9e1] file:px-3 file:py-2 file:font-semibold" />
+        <p className="mt-2 text-sm text-[#75685d]">Nahrajte skladové karty z TRELLu ve formátu XML nebo CSV. Import zachovává kódy jako text, kontroluje duplicity a předvyplní pouze přesné shody SKU.</p>
+        <label className="mt-4 block text-sm font-semibold text-[#51463e]">Soubor TRELL XML nebo CSV
+          <input type="file" accept=".xml,.csv,text/xml,application/xml,text/csv" onChange={event => void loadImportFile(event.target.files?.[0])} className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#f0e9e1] file:px-3 file:py-2 file:font-semibold" />
         </label>
         <div className="mt-4 space-y-2 text-sm text-[#51463e]">
           <label className="flex items-center gap-2"><input type="checkbox" checked={includeStock} onChange={event => setIncludeStock(event.target.checked)} /> Při následném importu aktualizovat skladové množství a ID skladu</label>
@@ -324,7 +325,7 @@ ${items.map(product => `    <item>
     </div>
 
     <label className="flex items-center gap-3 rounded-xl border border-[#e6ddd2] bg-white p-4 text-sm text-[#51463e]"><input type="checkbox" checked={includeHidden} onChange={event => setIncludeHidden(event.target.checked)} className="h-4 w-4 accent-[#2D2723]" /> Zahrnout i produkty skryté v katalogu</label>
-    {missingQuantities > 0 && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4" /> Chybí skladové množství</div><p className="mt-2 leading-6">{missingQuantities} produktů nemá v Luvia Decor zatím vyplněné přesné množství. V XML se proto vyexportuje 0 kusů. Před ostrým přenosem doplňte množství, aby se v TRELLu nepřepsal skutečný stav skladu nulou.</p></div>}
+    {missingQuantities > 0 && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><div className="flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4" /> Chybí skladové množství</div><p className="mt-2 leading-6">{missingQuantities} produktů nemá v Luvia Decor zatím vyplněné přesné množství. CSV ponechá hodnotu prázdnou; XML export je z bezpečnostních důvodů zablokován, aby nedošlo k přepsání skutečného skladu nulou. Před ostrým přenosem doplňte množství, aby se v TRELLu nepřepsal skutečný stav skladu nulou.</p></div>}
     <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950"><div className="font-bold">Mapování polí podle dodaného TRELL XML</div><p className="mt-2 leading-6">Ukázkový soubor obsahuje 77 skladových karet ve 4 kategoriích. Pole item_kusu je použito jako množství kusů a item_sklad jako ID skladu (v souboru jsou sklady 1 a 2). Kód karty se ukládá do sku. Při exportu se bez vyplněného množství použije 0 a bez ID skladu 1.</p></div>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</div>}
     {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</div>}
