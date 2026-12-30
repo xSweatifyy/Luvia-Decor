@@ -36,23 +36,30 @@ function getCategoryName(product: Product, categories: { id: string; name: strin
 
 
 function parseTrellCsv(text: string): TrellItem[] {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
-  if (lines.length < 2) throw new Error('CSV neobsahuje žádné datové řádky.');
-  const delimiter = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : ',';
-  const parseLine = (line: string) => {
-    const cells: string[] = []; let value = ''; let quoted = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"' && quoted && line[i + 1] === '"') { value += '"'; i++; }
-      else if (ch === '"') quoted = !quoted;
-      else if (ch === delimiter && !quoted) { cells.push(value); value = ''; }
-      else value += ch;
-    }
-    if (quoted) throw new Error('CSV obsahuje neuzavřenou uvozovku.');
-    cells.push(value); return cells;
-  };
+  const sample = text.slice(0, 4000);
+  const delimiter = (sample.match(/;/g) || []).length >= (sample.match(/,/g) || []).length ? ';' : ',';
+  const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false;
+  const source = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell.length === 0) quoted = true;
+    else if (ch === delimiter) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && source[i + 1] === '\n') i++;
+      row.push(cell); cell = '';
+      if (row.some(v => v.trim())) rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  if (quoted) throw new Error('CSV obsahuje neuzavřenou uvozovku.');
+  row.push(cell); if (row.some(v => v.trim())) rows.push(row);
+  if (rows.length < 2) throw new Error('CSV neobsahuje žádné datové řádky.');
   const norm = (v: string) => v.trim().toLocaleLowerCase('cs').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-  const headers = parseLine(lines[0]).map(norm);
+  const headers = rows[0].map(norm);
   const col = (...names: string[]) => headers.findIndex(h => names.includes(h));
   const codeCol = col('kodproduktu','kodkarty','kod','sku','itemcode','productcode');
   const nameCol = col('nazev','nazevproduktu','nazevkarty','itemname','productname');
@@ -62,8 +69,8 @@ function parseTrellCsv(text: string): TrellItem[] {
   const categoryCol = col('kategorie','category');
   if (codeCol < 0 || nameCol < 0 || qtyCol < 0) throw new Error('CSV musí obsahovat sloupce Kód, Název a Množství/Skladem.');
   const number = (raw: string, label: string) => { const n = Number(raw.trim().replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Neplatné ' + label + ': ' + raw); return n; };
-  const items = lines.slice(1).map((line, i) => {
-    const row = parseLine(line); const get = (c: number) => c < 0 ? '' : String(row[c] ?? '').trim();
+  const items = rows.slice(1).map((r, i) => {
+    const get = (c: number) => c < 0 ? '' : String(r[c] ?? '').trim();
     const code = get(codeCol), name = get(nameCol), warehouse = get(warehouseCol) ? Number(get(warehouseCol)) : 1;
     if (!code || !name || !Number.isInteger(warehouse) || warehouse < 1) throw new Error('Neplatný kód, název nebo sklad na řádku ' + (i + 2));
     return { code, name, quantity: number(get(qtyCol), 'množství na řádku ' + (i + 2)), price: priceCol < 0 || !get(priceCol) ? 0 : number(get(priceCol), 'cena'), warehouseId: warehouse, category: get(categoryCol) || 'Bez kategorie' };
