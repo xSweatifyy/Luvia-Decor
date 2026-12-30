@@ -42,10 +42,21 @@ export const AuditLogManager: React.FC<{ adminUser: AdminUser }> = ({ adminUser 
 
   const filtered = events.filter(e => [e.actorEmail, e.actorName, e.action, e.details, e.ipAddress].join(' ').toLowerCase().includes(query.toLowerCase()));
   const exportCsv = () => {
-    const quote = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const csv = [['Datum','Účet','Jméno','Akce','Podrobnosti','IP adresa','Prohlížeč'], ...filtered.map(e => [new Date(e.createdAt).toLocaleString('cs-CZ'),e.actorEmail,e.actorName,e.action,e.details,e.ipAddress,e.userAgent])].map(row => row.map(quote).join(';')).join('\r\n');
+    const quote = (value: unknown) => {
+      let text = String(value ?? '');
+      // Prevent spreadsheet formula injection in values originating from audit records.
+      if (/^[\s]*[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = [['Datum','Účet','Jméno','Akce','Podrobnosti','IP adresa','Prohlížeč'],
+      ...filtered.map(e => [new Date(e.createdAt).toLocaleString('cs-CZ'),e.actorEmail,e.actorName,e.action,e.details,e.ipAddress,e.userAgent])];
+    const csv = rows.map(row => row.map(quote).join(';')).join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'luvia-audit-protokol.csv'; a.click(); URL.revokeObjectURL(url);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'luvia-audit-protokol.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return <section className="space-y-5">
