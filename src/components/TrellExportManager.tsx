@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, RefreshCw, FileSpreadsheet, AlertTriangle, Package, Upload, CheckCircle2 } from 'lucide-react';
+import { Download, RefreshCw, FileSpreadsheet, AlertTriangle, Package, Upload, CheckCircle2, Save, Search, Link2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Product } from '../types';
 
@@ -75,7 +75,10 @@ export const TrellExportManager: React.FC = () => {
   const [importItems, setImportItems] = useState<TrellItem[]>([]);
   const [importFilename, setImportFilename] = useState('');
   const [importing, setImporting] = useState(false);
-  const [includePrices, setIncludePrices] = useState(true);
+  const [includePrices, setIncludePrices] = useState(false);
+  const [skuMapping, setSkuMapping] = useState<Record<string, string>>({});
+  const [mappingSearch, setMappingSearch] = useState('');
+  const [savingMappings, setSavingMappings] = useState(false);
   const [includeStock, setIncludeStock] = useState(true);
 
   const exportProducts = useMemo(
@@ -133,7 +136,13 @@ ${items.map(product => `    <item>
       const parsed = parseTrellXml(xml);
       setImportItems(parsed);
       setImportFilename(file.name);
-      setNotice('Načteno ' + parsed.length + ' skladových karet. Před importem zkontrolujte párování podle kódu nebo názvu.');
+      const initial: Record<string, string> = {};
+      for (const item of parsed) {
+        const exact = products.filter(product => product.sku === item.code || product.id === item.code);
+        if (exact.length === 1) initial[item.code] = exact[0].id;
+      }
+      setSkuMapping(initial);
+      setNotice('Načteno ' + parsed.length + ' skladových karet. Produkty se párují výhradně podle SKU/kódu; chybějící shody vyberte ručně.');
     } catch (e: any) {
       setError(e?.message || 'Soubor se nepodařilo načíst.');
     }
@@ -149,15 +158,11 @@ ${items.map(product => `    <item>
     const failures: string[] = [];
     try {
       for (const item of importItems) {
-        let match = products.find(product => product.sku === item.code || product.id === item.code);
-        if (!match) {
-          const sameName = products.filter(product => normalizeName(product.title) === normalizeName(item.name));
-          if (sameName.length === 1) match = sameName[0];
-          else if (sameName.length > 1) { ambiguous++; continue; }
-        }
+        const matches = products.filter(product => product.sku === item.code);
+        const match = matches.length === 1 ? matches[0] : undefined;
+        if (matches.length > 1) { ambiguous++; continue; }
         if (!match) { unmatched++; continue; }
         const updates: Partial<Product> = {
-          sku: item.code,
           ...(includeStock ? { stockQuantity: item.quantity, warehouseId: item.warehouseId, inStock: item.quantity > 0 } : {}),
           ...(includePrices ? { price: item.price } : {}),
         };
@@ -177,12 +182,64 @@ ${items.map(product => `    <item>
     }
   };
 
+
+  const saveSkuMappings = async () => {
+    setError('');
+    setNotice('');
+    const selected = importItems.filter(item => Boolean(skuMapping[item.code]));
+    if (!selected.length) {
+      setError('Nejprve vyberte produkty, ke kterým chcete přiřadit skladové kódy.');
+      return;
+    }
+    const selectedProductIds = selected.map(item => skuMapping[item.code]);
+    if (new Set(selectedProductIds).size !== selectedProductIds.length) {
+      setError('Jeden produkt je přiřazen k více skladovým kartám. Každý produkt může mít pouze jeden skladový kód.');
+      return;
+    }
+    const conflicts = selected.filter(item => {
+      const product = products.find(p => p.id === skuMapping[item.code]);
+      return !product || (product.sku && product.sku !== item.code);
+    });
+    if (conflicts.length) {
+      setError('Některé vybrané produkty již mají jiné SKU nebo už neexistují. Konfliktní kódy: ' + conflicts.map(x => x.code).join(', '));
+      return;
+    }
+    setSavingMappings(true);
+    let saved = 0;
+    const failures: string[] = [];
+    try {
+      for (const item of selected) {
+        try {
+          await updateProductItem(skuMapping[item.code], { sku: item.code });
+          saved++;
+        } catch (e: any) {
+          failures.push(item.code + ': ' + (e?.message || 'chyba zápisu'));
+        }
+      }
+      setNotice(`Uloženo ${saved} SKU párování. Skladové množství ani ceny se při tomto kroku nezměnily.`);
+      if (failures.length) setError('Chyby uložení: ' + failures.slice(0, 10).join(' | '));
+    } finally {
+      setSavingMappings(false);
+    }
+  };
+
+  const mappingCounts = {
+    total: importItems.length,
+    selected: importItems.filter(item => Boolean(skuMapping[item.code])).length,
+    already: importItems.filter(item => products.some(p => p.sku === item.code)).length,
+  };
+  const visibleImportItems = importItems.filter(item => {
+    const q = mappingSearch.trim().toLocaleLowerCase('cs');
+    if (!q) return true;
+    return item.code.toLocaleLowerCase('cs').includes(q) || item.name.toLocaleLowerCase('cs').includes(q);
+  });
+
   const missingQuantities = exportProducts.filter(product => !Number.isFinite(Number(product.stockQuantity))).length;
 
   return <section className="mx-auto max-w-5xl space-y-6">
     <div className="rounded-3xl bg-[#2D2723] p-6 sm:p-8 text-white">
       <div className="flex items-center gap-3"><Package className="h-7 w-7 text-[#ead8bf]" /><div><p className="text-xs uppercase tracking-[.2em] text-[#d9c4a8]">Propojení skladů</p><h2 className="text-2xl font-bold">TRELL – sklad a katalog</h2></div></div>
-      <p className="mt-3 max-w-3xl text-sm leading-6 text-white/75">Přenos produktů mezi Luvia Decor a TRELL bez fotografií. Import aktualizuje existující produkty podle kódu skladové karty; pokud kód chybí, zkusí jednoznačnou shodu podle názvu. Nezakládá automaticky nové produkty ani nemaže záznamy.</p>
+      <p className="mt-3 max-w-3xl text-sm leading-6 text-white/75">Přenos produktů mezi Luvia Decor a TRELL bez fotografií. Párování probíhá výhradně podle kódu/SKU. Chybějící SKU přiřadíte ručně výběrem konkrétního produktu. Samotné přiřazení SKU nemění sklad ani ceny.</p>
     </div>
 
     <div className="grid gap-4 sm:grid-cols-2">
@@ -199,10 +256,34 @@ ${items.map(product => `    <item>
           <input type="file" accept=".xml,text/xml,application/xml" onChange={event => void loadImportFile(event.target.files?.[0])} className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#f0e9e1] file:px-3 file:py-2 file:font-semibold" />
         </label>
         <div className="mt-4 space-y-2 text-sm text-[#51463e]">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={includeStock} onChange={event => setIncludeStock(event.target.checked)} /> Aktualizovat skladové množství a ID skladu</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={includePrices} onChange={event => setIncludePrices(event.target.checked)} /> Aktualizovat prodejní ceny</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={includeStock} onChange={event => setIncludeStock(event.target.checked)} /> Při následném importu aktualizovat skladové množství a ID skladu</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={includePrices} onChange={event => setIncludePrices(event.target.checked)} /> Při následném importu aktualizovat prodejní ceny</label>
         </div>
-        {importItems.length > 0 && <div className="mt-4 rounded-xl bg-[#f7f3ee] p-3 text-sm"><strong>{importFilename}</strong><p className="mt-1">{importItems.length} karet připraveno k párování.</p><p className="text-xs text-[#75685d]">První položky: {importItems.slice(0, 3).map(item => item.code + ' – ' + item.name).join('; ')}</p><button disabled={importing} type="button" onClick={() => void applyImport()} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2723] px-4 py-3 font-bold text-white disabled:opacity-50"><CheckCircle2 className="h-4 w-4" /> {importing ? 'Probíhá import…' : 'Importovat změny do e-shopu'}</button></div>}
+        {importItems.length > 0 && <div className="mt-4 rounded-2xl border border-[#e6ddd2] bg-[#fffdfa] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><p className="font-bold text-[#2D2723]">Párování skladových karet</p><p className="text-xs text-[#75685d]">Vybráno {mappingCounts.selected} z {mappingCounts.total}; již přiřazeno {mappingCounts.already}. Žádné automatické párování podle názvu.</p></div>
+            <span className="rounded-full bg-[#f0e9e1] px-3 py-1 text-xs font-bold text-[#51463e]">{mappingCounts.selected}/{mappingCounts.total}</span>
+          </div>
+          <div className="relative mt-3"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a7b6e]" /><input value={mappingSearch} onChange={event => setMappingSearch(event.target.value)} placeholder="Hledat kód nebo název skladové karty…" className="w-full rounded-xl border border-[#d9cbbd] bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#8C7355]" /></div>
+          <div className="mt-3 max-h-[460px] space-y-2 overflow-y-auto pr-1">
+            {visibleImportItems.map(item => {
+              const selectedProduct = products.find(product => product.id === skuMapping[item.code]);
+              const alreadyMatched = products.some(product => product.sku === item.code);
+              return <div key={item.code} className="grid gap-2 rounded-xl border border-[#eee5dc] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:items-center">
+                <div className="min-w-0"><div className="flex items-center gap-2"><code className="rounded bg-[#f3eee8] px-2 py-1 text-xs font-bold">{item.code}</code>{alreadyMatched && <span className="text-[10px] font-bold text-emerald-700">SKU přiřazeno</span>}</div><p className="mt-1 truncate text-sm font-semibold text-[#2D2723]">{item.name}</p><p className="text-xs text-[#8a7b6e]">TRELL: {item.quantity} ks · sklad {item.warehouseId}</p></div>
+                <select value={skuMapping[item.code] || ''} onChange={event => setSkuMapping(prev => ({ ...prev, [item.code]: event.target.value }))} className="w-full min-w-0 rounded-lg border border-[#d9cbbd] bg-white px-3 py-2.5 text-sm text-[#2D2723]">
+                  <option value="">— Vyberte produkt Luvia Decor —</option>
+                  {products.map(product => <option key={product.id} value={product.id}>{product.title}{product.sku ? ' · SKU ' + product.sku : ''}</option>)}
+                </select>
+                {selectedProduct && <p className="sm:col-span-2 text-xs text-emerald-800"><Link2 className="mr-1 inline h-3 w-3" />Přiřazeno k: {selectedProduct.title}</p>}
+              </div>;
+            })}
+            {!visibleImportItems.length && <p className="py-5 text-center text-sm text-[#8a7b6e]">Žádná skladová karta neodpovídá hledání.</p>}
+          </div>
+          <button disabled={savingMappings || !mappingCounts.selected} type="button" onClick={() => void saveSkuMappings()} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2723] px-4 py-3 text-sm font-bold text-white disabled:opacity-50"><Save className="h-4 w-4" />{savingMappings ? 'Ukládám SKU…' : 'Uložit vybraná SKU párování'}</button>
+          <p className="mt-2 text-[11px] leading-5 text-[#75685d]">Tlačítko uloží pouze skladové kódy do produktů. Ceny a množství se nezmění. Stejný produkt nelze přiřadit dvěma skladovým kartám.</p>
+        </div>}
+        {importItems.length > 0 && <div className="mt-4 rounded-xl bg-[#f7f3ee] p-3 text-sm"><strong>{importFilename}</strong><p className="mt-1">{importItems.length} karet připraveno k párování.</p><p className="text-xs text-[#75685d]">První položky: {importItems.slice(0, 3).map(item => item.code + ' – ' + item.name).join('; ')}</p><button disabled={importing || (!includeStock && !includePrices)} type="button" onClick={() => void applyImport()} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2723] px-4 py-3 font-bold text-white disabled:opacity-50"><CheckCircle2 className="h-4 w-4" /> {importing ? 'Probíhá import…' : 'Importovat změny do e-shopu'}</button></div>}
       </div>
     </div>
 
