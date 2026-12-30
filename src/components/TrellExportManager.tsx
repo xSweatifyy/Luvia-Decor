@@ -34,6 +34,45 @@ function getCategoryName(product: Product, categories: { id: string; name: strin
   return categories.find(category => category.id === product.category)?.name || product.category || 'Bez kategorie';
 }
 
+
+function parseTrellCsv(text: string): TrellItem[] {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim());
+  if (lines.length < 2) throw new Error('CSV neobsahuje žádné datové řádky.');
+  const delimiter = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ';' : ',';
+  const parseLine = (line: string) => {
+    const cells: string[] = []; let value = ''; let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"' && quoted && line[i + 1] === '"') { value += '"'; i++; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === delimiter && !quoted) { cells.push(value); value = ''; }
+      else value += ch;
+    }
+    if (quoted) throw new Error('CSV obsahuje neuzavřenou uvozovku.');
+    cells.push(value); return cells;
+  };
+  const norm = (v: string) => v.trim().toLocaleLowerCase('cs').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  const headers = parseLine(lines[0]).map(norm);
+  const col = (...names: string[]) => headers.findIndex(h => names.includes(h));
+  const codeCol = col('kodproduktu','kodkarty','kod','sku','itemcode','productcode');
+  const nameCol = col('nazev','nazevproduktu','nazevkarty','itemname','productname');
+  const qtyCol = col('mnozstvi','skladem','pocetks','itemkusu','quantity','stockquantity');
+  const priceCol = col('cenaczk','cena','itemprice','price');
+  const warehouseCol = col('idskladu','sklad','itemsklad','warehouseid');
+  const categoryCol = col('kategorie','category');
+  if (codeCol < 0 || nameCol < 0 || qtyCol < 0) throw new Error('CSV musí obsahovat sloupce Kód, Název a Množství/Skladem.');
+  const number = (raw: string, label: string) => { const n = Number(raw.trim().replace(/\s/g, '').replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Neplatné ' + label + ': ' + raw); return n; };
+  const items = lines.slice(1).map((line, i) => {
+    const row = parseLine(line); const get = (c: number) => c < 0 ? '' : String(row[c] ?? '').trim();
+    const code = get(codeCol), name = get(nameCol), warehouse = get(warehouseCol) ? Number(get(warehouseCol)) : 1;
+    if (!code || !name || !Number.isInteger(warehouse) || warehouse < 1) throw new Error('Neplatný kód, název nebo sklad na řádku ' + (i + 2));
+    return { code, name, quantity: number(get(qtyCol), 'množství na řádku ' + (i + 2)), price: priceCol < 0 || !get(priceCol) ? 0 : number(get(priceCol), 'cena'), warehouseId: warehouse, category: get(categoryCol) || 'Bez kategorie' };
+  });
+  const seen = new Set<string>();
+  for (const item of items) { if (seen.has(item.code)) throw new Error('CSV obsahuje duplicitní kód: ' + item.code); seen.add(item.code); }
+  return items;
+}
+
 function parseTrellXml(xml: string): TrellItem[] {
   const document = new DOMParser().parseFromString(xml, 'application/xml');
   if (document.querySelector('parsererror')) throw new Error('Soubor XML není platný.');
