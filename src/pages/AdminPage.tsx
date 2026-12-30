@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShoppingBag, Truck, Sparkles, LayoutDashboard, Images, FileText, ShieldCheck, Megaphone, Tag, Gift, Percent } from 'lucide-react';
+import { ShoppingBag, Truck, Sparkles, LayoutDashboard, Images, FileText, ShieldCheck, Megaphone, Tag, Gift, Percent, Package } from 'lucide-react';
 import { AdminPage as LegacyAdminPage } from './AdminPageLegacy';
 import { GiftVoucherManager } from '../components/GiftVoucherManager';
 import { ShippingSettingsManager } from '../components/ShippingSettingsManager';
