@@ -94,7 +94,7 @@ function parseTrellXml(xml: string): TrellItem[] {
       const warehouseId = Number(read('item_sklad'));
       const name = read('item_name');
       const code = read('item_code');
-      if (!name || !code || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(price) || price < 0 || !Number.isInteger(warehouseId) || warehouseId < 1) {
+      if (!name || !code || !read('item_kusu') || !read('item_price') || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(price) || price < 0 || !Number.isInteger(warehouseId) || warehouseId < 1) {
         throw new Error('XML obsahuje položku s chybějícím nebo neplatným názvem, kódem, množstvím, cenou či skladem.');
       }
       items.push({ category, name, quantity, price, warehouseId, code });
@@ -278,7 +278,7 @@ ${items.map(product => `    <item>
     return item.code.toLocaleLowerCase('cs').includes(q) || item.name.toLocaleLowerCase('cs').includes(q);
   });
 
-  const missingQuantities = exportProducts.filter(product => !Number.isFinite(Number(product.stockQuantity))).length;
+  const missingQuantities = exportProducts.filter(product => product.stockQuantity === undefined || product.stockQuantity === null || !Number.isFinite(Number(product.stockQuantity))).length;
 
   return <section className="mx-auto max-w-5xl space-y-6">
     <div className="rounded-3xl bg-[#2D2723] p-6 sm:p-8 text-white">
