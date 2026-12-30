@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { Resend } from 'resend';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 const sql = neon(process.env.DATABASE_URL || '');
 const ZASLAT_API = 'https://www.zaslat.cz/api/v1';
 const ZASLAT_CARRIERS = ['PPL','DPD','GLS','WEDO','BALIKOVNA','ZASILKOVNA'];
