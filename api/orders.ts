@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { Resend } from 'resend';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 const sql = neon(process.env.DATABASE_URL || '');
 const ZASLAT_API = 'https://www.zaslat.cz/api/v1';
 const ZASLAT_CARRIERS = ['PPL','DPD','GLS','WEDO','BALIKOVNA','ZASILKOVNA'];
@@ -77,9 +77,92 @@ async function sendOrderEmails(order: any): Promise<any> { const apiKey = proces
 
 async function zaslatRates(fromCountry: string, toCountry: string, packages: any[], deliveryBranch?: string) { const apiKey = process.env.ZASLAT_API_KEY; if (!apiKey) throw new Error('Chybí ZASLAT_API_KEY ve Vercelu.'); const body: any = { currency: 'CZK', pickup_date: new Date().toISOString().slice(0,10), from: { country: fromCountry }, to: { country: toCountry }, packages }; if (deliveryBranch) body.delivery_branch = deliveryBranch; const r = await fetch(`${ZASLAT_API}/rates/get`, { method:'POST', headers:{'Accept':'application/json','Content-Type':'application/json','X-Apikey':apiKey}, body:JSON.stringify(body) }); const d = await r.json().catch(()=>null); if (!r.ok || d?.status >= 400) throw new Error(d?.message || 'Zaslat API nevrátilo nabídku dopravy.'); return Array.isArray(d?.rates) ? d.rates : []; }
 
+
+const TRELL_MAX_LINES = 500;
+function trellAuthorized(req: VercelRequest): boolean {
+  const expected = String(process.env.TRELL_SYNC_TOKEN || '');
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  if (!expected || !supplied) return false;
+  const a = Buffer.from(expected); const b = Buffer.from(supplied);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function trellSkuCandidates(value: unknown): string[] {
+  const sku = String(value ?? '').trim().toUpperCase();
+  if (!sku) return [];
+  return [...new Set(/^\\d+$/.test(sku) ? [sku, `X${sku}`] : [sku])];
+}
+async function ensureTrellLedger() {
+  await sql`CREATE TABLE IF NOT EXISTS trell_sync_ledger (
+    id BIGSERIAL PRIMARY KEY, document_type TEXT NOT NULL, document_id TEXT NOT NULL,
+    line_key TEXT NOT NULL, sku TEXT NOT NULL, product_id TEXT NOT NULL,
+    quantity_delta NUMERIC NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(document_type, document_id, line_key)
+  )`;
+}
+async function handleTrellSync(req: VercelRequest, res: VercelResponse) {
+  if (!trellAuthorized(req)) return res.status(401).json({ ok:false, error:'Neplatný nebo nenastavený synchronizační token.' });
+  const body = req.body || {};
+  if (body.action === 'orders') {
+    const rows = await sql`SELECT id, data FROM orders WHERE COALESCE(data->>'status','') <> 'zruseno' ORDER BY created_at ASC LIMIT 200`;
+    const orders:any[] = []; const blocked:any[] = [];
+    for (const row of rows as any[]) {
+      const order = row.data || {}; const items = Array.isArray(order.items) ? order.items : []; const lines:any[] = []; let complete = true;
+      for (const item of items) {
+        const productId = String(item.productId || item.id || '');
+        const product = productId ? await sql`SELECT data FROM products WHERE id=${productId} LIMIT 1` : [];
+        const sku = product[0]?.data?.sku ? String(product[0].data.sku) : '';
+        if (!sku) { complete = false; blocked.push({ orderNumber:order.orderNumber || row.id, product:item.title || '', reason:'Produkt nemá vyplněné SKU.' }); }
+        lines.push({ sku:sku || null, title:item.title || '', quantity:Number(item.quantity || 1) });
+      }
+      if (complete) orders.push({ orderId:String(row.id), orderNumber:String(order.orderNumber || row.id), createdAt:order.createdAt || null, customerName:order.customer?.fullName || '', lines, note:`E-shop Luvia Decor – objednávka ${order.orderNumber || row.id}` });
+    }
+    return res.status(200).json({ ok:true, format:'trell-order-feed-v1', message:'Datový JSON feed pro převod do importního formátu TRELL; nejde o potvrzený nativní import.', orders, blocked });
+  }
+  if (body.action !== 'inventory') return res.status(400).json({ ok:false, error:'Použijte action orders nebo inventory.' });
+  const doc = body.document || {}; const type = String(doc.type || ''); const documentId = String(doc.id || doc.number || '').trim();
+  const lines = Array.isArray(body.lines) ? body.lines : []; const mode = body.mode === 'apply' ? 'apply' : 'preview';
+  if (!['receipt','issue'].includes(type)) return res.status(400).json({ok:false,error:'Typ dokladu musí být receipt nebo issue.'});
+  if (!documentId) return res.status(400).json({ok:false,error:'Doklad musí mít číslo nebo ID.'});
+  if (!lines.length || lines.length > TRELL_MAX_LINES) return res.status(400).json({ok:false,error:`Doklad musí obsahovat 1 až ${TRELL_MAX_LINES} položek.`});
+  await ensureTrellLedger();
+  const prepared:any[] = [];
+  for (let i=0;i<lines.length;i++) {
+    const line=lines[i] || {}; const sku=String(line.sku || line.code || '').trim().toUpperCase(); const quantity=Number(line.quantity);
+    if (!sku || !Number.isFinite(quantity) || quantity<=0) { prepared.push({line:i,status:'invalid_line',reason:'Chybí SKU nebo kladné množství.'}); continue; }
+    const candidates=trellSkuCandidates(sku);
+    const matches=await sql`SELECT id,data FROM products WHERE UPPER(TRIM(COALESCE(data->>'sku',''))) = ANY(${candidates}::text[]) LIMIT 3`;
+    if (!matches.length) { prepared.push({line:String(line.lineId ?? i+1),inputSku:sku,quantity,status:'unmatched'}); continue; }
+    if (matches.length!==1) { prepared.push({line:String(line.lineId ?? i+1),inputSku:sku,quantity,status:'ambiguous'}); continue; }
+    const product=matches[0].data; const delta=type==='receipt'?quantity:-quantity; const stock=Number(product.stockQuantity ?? 0);
+    prepared.push({line:String(line.lineId ?? i+1),inputSku:sku,matchedSku:String(product.sku),productId:String(matches[0].id),title:String(product.title || product.name || ''),quantity,delta,currentStock:stock,resultingStock:stock+delta,status:stock+delta<0?'insufficient_stock':'ready'});
+  }
+  const seen=new Set<string>();
+  for (const item of prepared) if (item.matchedSku) { if (seen.has(item.matchedSku)) item.status='duplicate_sku_line'; seen.add(item.matchedSku); }
+  if (mode==='preview') return res.status(200).json({ok:true,mode:'preview',document:{type,id:documentId,date:doc.date || null},lines:prepared,canApply:prepared.length>0 && prepared.every(x=>x.status==='ready'),writesEnabled:process.env.TRELL_SYNC_WRITE_ENABLED==='true'});
+  if (process.env.TRELL_SYNC_WRITE_ENABLED!=='true') return res.status(403).json({ok:false,error:'Zápis je vypnutý. Nejprve ověřte SKU a zálohu.'});
+  if (prepared.some(x=>x.status!=='ready')) return res.status(409).json({ok:false,error:'Doklad obsahuje nevyřešené nebo neproveditelné položky. Nic nebylo zapsáno.',lines:prepared});
+  const statements=prepared.map((item:any)=>sql`
+    WITH target AS (
+      SELECT id,COALESCE(NULLIF(data->>'stockQuantity','')::numeric,0) AS stock FROM products
+      WHERE id=${item.productId} AND UPPER(TRIM(COALESCE(data->>'sku','')))=${item.matchedSku} FOR UPDATE
+    ), claimed AS (
+      INSERT INTO trell_sync_ledger(document_type,document_id,line_key,sku,product_id,quantity_delta)
+      SELECT ${type},${documentId},${String(item.line)},${item.matchedSku},target.id,${item.delta}
+      FROM target WHERE target.stock+${item.delta}>=0
+      ON CONFLICT(document_type,document_id,line_key) DO NOTHING RETURNING product_id,quantity_delta
+    ), updated AS (
+      UPDATE products p SET data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+claimed.quantity_delta),true),'{inStock}',to_jsonb(COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+claimed.quantity_delta>0),true),updated_at=NOW()
+      FROM claimed WHERE p.id=claimed.product_id RETURNING p.id,p.data->>'sku' AS sku,p.data->>'stockQuantity' AS stock
+    ) SELECT id,sku,stock FROM updated
+  `);
+  const results=await sql.transaction(statements);
+  return res.status(200).json({ok:true,mode:'apply',document:{type,id:documentId},results:results.map((rows:any[],i:number)=>({line:prepared[i].line,status:rows?.length?'applied':'already_processed_or_stock_changed',...(rows?.[0] || {})}))});
+}
+
 async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   try {
+    if (req.method === 'POST' && String(req.query.action || '') === 'trell-sync') return await handleTrellSync(req, res);
     if (req.method === 'POST' && String(req.query.action || '') === 'rates') { const { fromCountry='CZ', toCountry='CZ', packages=[ZASLAT_PACKAGE], deliveryBranch } = req.body || {}; const rates = await zaslatRates(String(fromCountry), String(toCountry), Array.isArray(packages) && packages.length ? packages : [ZASLAT_PACKAGE], deliveryBranch ? String(deliveryBranch) : undefined); return res.status(200).json({ rates, availableCarriers: [...new Set(rates.map((r:any) => String(r.carrier || '').trim()).filter(Boolean))], package: ZASLAT_PACKAGE }); }
     await ensureTables();
     if (req.method === 'GET') { const rows = await sql`SELECT id, data FROM orders ORDER BY created_at DESC`; return res.status(200).json(rows.map((row: any) => ({ ...(row.data || {}), id: row.id }))); }
