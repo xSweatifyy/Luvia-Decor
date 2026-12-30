@@ -94,7 +94,7 @@ export const TrellExportManager: React.FC = () => {
 ${items.map(product => `    <item>
       <item_name>${xmlEscape(product.title)}</item_name>
       <item_kusu>${Math.max(0, Math.floor(Number(product.stockQuantity) || 0))}</item_kusu>
-      <item_price>${Number(product.price || 0).toFixed(2).replace('.', ',')}</item_price>
+      <item_price>${Number(product.saleOriginalPrice ?? product.price ?? 0).toFixed(2).replace('.', ',')}</item_price>
       <item_sklad>${Math.max(1, Math.floor(Number(product.warehouseId) || 1))}</item_sklad>
       <item_code>${xmlEscape(product.sku || product.id)}</item_code>
     </item>`).join('\n')}
@@ -108,7 +108,7 @@ ${items.map(product => `    <item>
       product.sku || product.id,
       product.title,
       getCategoryName(product, categories),
-      Number(product.price || 0).toFixed(2),
+      Number(product.saleOriginalPrice ?? product.price ?? 0).toFixed(2),
       product.inStock ? 'Ano' : 'Ne',
       product.stockQuantity ?? '',
       product.warehouseId ?? 1,
