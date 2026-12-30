@@ -34,10 +34,6 @@ function getCategoryName(product: Product, categories: { id: string; name: strin
   return categories.find(category => category.id === product.category)?.name || product.category || 'Bez kategorie';
 }
 
-function normalizeName(value: string) {
-  return value.trim().toLocaleLowerCase('cs').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
-}
-
 function parseTrellXml(xml: string): TrellItem[] {
   const document = new DOMParser().parseFromString(xml, 'application/xml');
   if (document.querySelector('parsererror')) throw new Error('Soubor XML není platný.');
@@ -138,7 +134,7 @@ ${items.map(product => `    <item>
       setImportFilename(file.name);
       const initial: Record<string, string> = {};
       for (const item of parsed) {
-        const exact = products.filter(product => product.sku === item.code || product.id === item.code);
+        const exact = products.filter(product => product.sku === item.code);
         if (exact.length === 1) initial[item.code] = exact[0].id;
       }
       setSkuMapping(initial);
@@ -198,7 +194,8 @@ ${items.map(product => `    <item>
     }
     const conflicts = selected.filter(item => {
       const product = products.find(p => p.id === skuMapping[item.code]);
-      return !product || (product.sku && product.sku !== item.code);
+      const skuOwner = products.find(p => p.sku === item.code && p.id !== skuMapping[item.code]);
+      return !product || (product.sku && product.sku !== item.code) || Boolean(skuOwner);
     });
     if (conflicts.length) {
       setError('Některé vybrané produkty již mají jiné SKU nebo už neexistují. Konfliktní kódy: ' + conflicts.map(x => x.code).join(', '));
