@@ -100,6 +100,14 @@ async function inventory(req: VercelRequest, res: VercelResponse) {
     });
   }
 
+  const seenSkus = new Set<string>();
+  for (const item of prepared) {
+    if (item.matchedSku) {
+      if (seenSkus.has(item.matchedSku)) item.status = 'duplicate_sku_line';
+      seenSkus.add(item.matchedSku);
+    }
+  }
+
   if (mode === 'preview') {
     return res.status(200).json({
       ok: true, mode: 'preview', document: { type, id: documentId, date: doc.date || null },
@@ -115,48 +123,42 @@ async function inventory(req: VercelRequest, res: VercelResponse) {
     return res.status(409).json({ ok: false, error: 'Doklad obsahuje nevyřešené nebo neproveditelné položky. Nic nebylo zapsáno.', lines: prepared });
   }
 
-  const applied: any[] = [];
-  for (const item of prepared) {
-    const result = await sql`
-      WITH target AS (
-        SELECT id, data, COALESCE(NULLIF(data->>'stockQuantity','')::numeric, 0) AS stock
-        FROM products
-        WHERE id = ${item.productId}
-          AND UPPER(TRIM(COALESCE(data->>'sku',''))) = ${item.matchedSku}
-        FOR UPDATE
+  const statements = prepared.map((item: any) => sql`
+    WITH target AS (
+      SELECT id, data, COALESCE(NULLIF(data->>'stockQuantity','')::numeric, 0) AS stock
+      FROM products
+      WHERE id = ${item.productId}
+        AND UPPER(TRIM(COALESCE(data->>'sku',''))) = ${item.matchedSku}
+      FOR UPDATE
+    ),
+    claimed AS (
+      INSERT INTO trell_sync_ledger
+        (document_type, document_id, line_key, sku, product_id, quantity_delta)
+      SELECT ${type}, ${documentId}, ${String(item.line)}, ${item.matchedSku}, target.id, ${item.delta}
+      FROM target
+      WHERE target.stock + ${item.delta} >= 0
+      ON CONFLICT (document_type, document_id, line_key) DO NOTHING
+      RETURNING product_id, quantity_delta
+    ),
+    updated AS (
+      UPDATE products p
+      SET data = jsonb_set(
+        jsonb_set(p.data, '{stockQuantity}', to_jsonb((COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0) + claimed.quantity_delta)), true),
+        '{inStock}', to_jsonb((COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0) + claimed.quantity_delta) > 0), true
       ),
-      claimed AS (
-        INSERT INTO trell_sync_ledger
-          (document_type, document_id, line_key, sku, product_id, quantity_delta)
-        SELECT ${type}, ${documentId}, ${String(item.line)}, ${item.matchedSku}, target.id, ${item.delta}
-        FROM target
-        WHERE target.stock + ${item.delta} >= 0
-        ON CONFLICT (document_type, document_id, line_key) DO NOTHING
-        RETURNING product_id, quantity_delta
-      ),
-      updated AS (
-        UPDATE products p
-        SET data = jsonb_set(
-          jsonb_set(p.data, '{stockQuantity}', to_jsonb((COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0) + claimed.quantity_delta)), true),
-          '{inStock}', to_jsonb((COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0) + claimed.quantity_delta) > 0), true
-        ),
-        updated_at = NOW()
-        FROM claimed
-        WHERE p.id = claimed.product_id
-        RETURNING p.id, p.data->>'sku' AS sku, p.data->>'stockQuantity' AS stock
-      )
-      SELECT id, sku, stock FROM updated
-    `;
-    if (result.length) applied.push({ line: item.line, status: 'applied', ...result[0] });
-    else {
-      const prior = await sql`
-        SELECT id FROM trell_sync_ledger
-        WHERE document_type = ${type} AND document_id = ${documentId} AND line_key = ${String(item.line)}
-        LIMIT 1
-      `;
-      applied.push({ line: item.line, status: prior.length ? 'already_processed' : 'not_applied' });
-    }
-  }
+      updated_at = NOW()
+      FROM claimed
+      WHERE p.id = claimed.product_id
+      RETURNING p.id, p.data->>'sku' AS sku, p.data->>'stockQuantity' AS stock
+    )
+    SELECT id, sku, stock FROM updated
+  `);
+  const transactionResults = await sql.transaction(statements);
+  const applied = transactionResults.map((rows: any[], index: number) => {
+    const item = prepared[index];
+    if (rows?.length) return { line: item.line, status: 'applied', ...rows[0] };
+    return { line: item.line, status: 'already_processed_or_stock_changed' };
+  });
 
   return res.status(200).json({ ok: true, mode: 'apply', document: { type, id: documentId }, results: applied });
 }
