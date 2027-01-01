@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { inventoryHandler } from '../server/inventory-handler';
+import { inventoryHandler } from '../server/inventory-handler.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
 
