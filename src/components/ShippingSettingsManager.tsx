@@ -73,7 +73,7 @@ const normalize = (value: unknown): ShippingConfig => {
   const skRaw: any = (source as any)?.skCarriers || { PACKETA_SK: { enabled: true, address: 179, pickup_point: 99, box: 99, codFee: 2 } };
   const normalizeCountryCarriers = (raw: any) => Object.fromEntries(Object.entries(raw || {}).map(([name, value]: [string, any]) => [name, { enabled: value?.enabled !== false, address: Math.max(0, Number(value?.address ?? 0)), pickup_point: Math.max(0, Number(value?.pickup_point ?? 0)), box: Math.max(0, Number(value?.box ?? value?.pickup_point ?? 0)), codFee: Math.max(0, Number(value?.codFee ?? 0)), codFeeAddress: Math.max(0, Number(value?.codFeeAddress ?? value?.codFee ?? 0)), codFeePickup: Math.max(0, Number(value?.codFeePickup ?? value?.codFee ?? 0)), codEnabled: value?.codEnabled !== false, codAddressEnabled: value?.codAddressEnabled !== false, codPickupEnabled: value?.codPickupEnabled !== false, addressEnabled: value?.addressEnabled !== false, pickupEnabled: value?.pickupEnabled !== false, boxEnabled: value?.boxEnabled !== false }]));
   const skCarriers = normalizeCountryCarriers(skRaw);
-  const deCarriers = normalizeCountryCarriers((source as any)?.deCarriers || { DHL_DE: { enabled: true, address: 0, pickup_point: 0, box: 0 } });
+  const deCarriers = normalizeCountryCarriers((source as any)?.deCarriers || { DHL_DE: { enabled: false, address: 0, pickup_point: 0, box: 0 } });
   return {
     initialized: true,
     carriers,
