@@ -166,6 +166,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ success: true, ...result });
     }
     let order: any = { ...(storedData as Record<string, unknown>), status, updatedAt: new Date().toISOString() };
+    if (status === 'zruseno' && !order.stockRestoredAt) {
+      await sql`
+        WITH deducted AS (
+          SELECT product_id,SUM(-quantity_delta)::numeric AS quantity
+          FROM inventory_movements WHERE source='order' AND reference_id=${orderId} AND quantity_delta<0
+          GROUP BY product_id
+        ), claimed AS (
+          INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,reference_id)
+          SELECT p.id,p.data->>'sku',COALESCE(p.data->>'title',p.data->>'name'),d.quantity,
+            COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0),
+            COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+d.quantity,
+            'Vrácení zásoby po zrušení objednávky','order_cancel_restore',${orderId}
+          FROM deducted d JOIN products p ON p.id=d.product_id
+          ON CONFLICT DO NOTHING RETURNING product_id,quantity_delta
+        ), updated AS (
+          UPDATE products p SET
+            data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+c.quantity_delta),true),'{inStock}',to_jsonb(COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+c.quantity_delta>0),true),
+            updated_at=NOW()
+          FROM claimed c WHERE p.id=c.product_id RETURNING p.id
+        ) SELECT COUNT(*) AS restored FROM updated
+      `;
+      order.stockRestoredAt = new Date().toISOString();
+    }
     if (status === 'zruseno' && !order.couponRestoredAt && order.couponCode) {
       const couponRows = await sql`SELECT id, note FROM coupons WHERE UPPER(TRIM(code)) = UPPER(TRIM(${String(order.couponCode)})) LIMIT 1`;
       if (couponRows.length) {
