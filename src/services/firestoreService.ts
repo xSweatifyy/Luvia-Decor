@@ -27,27 +27,39 @@ async function deleteCollection(collection:string,id:string):Promise<void>{await
 let initPromise:Promise<void>|null=null;
 export function initializeFirestoreIfNeeded():Promise<void>{
  if(!initPromise)initPromise=(async()=>{
-  // Import legacy-only admin records once; existing Neon rows are never overwritten.
-  for(const name of ['reviews','admin_users','admin_changelog']){
+  // Migrate old Firestore records only when the matching Neon store is empty.
+  const [config,gallery,orders,coupons,reviews,admins,changelog]=await Promise.all([
+   request<SiteConfig>(API+'/config'),request<GalleryItem[]>(API+'/gallery'),
+   request<Order[]>(API+'/orders'),request<Coupon[]>(API+'/coupons'),
+   request<Review[]>(collectionPath('reviews')),request<AdminUser[]>(collectionPath('admin_users')),
+   request<ChangelogEntry[]>(collectionPath('admin_changelog'))
+  ]);
+  if(!config||!Object.keys(config as any).length){
+   let legacyConfig:SiteConfig|undefined;
+   try{const snap=await getDoc(doc(db,'site_config','main'));if(snap.exists())legacyConfig=snap.data() as SiteConfig;}catch(error){console.warn('Legacy config read skipped:',error);}
+   await request(API+'/config',{method:'PUT',body:JSON.stringify(legacyConfig||initialSiteConfig)});
+  }
+  if(!Array.isArray(gallery)||!gallery.length){
+   let legacy:GalleryItem[]=[];try{const snap=await getDocs(collection(db,'gallery'));legacy=snap.docs.map(d=>({...d.data(),id:d.id} as GalleryItem));}catch(error){console.warn('Legacy gallery read skipped:',error);}
+   for(const item of (legacy.length?legacy:initialGallery))await request(API+'/gallery',{method:'POST',body:JSON.stringify(item)});
+  }
+  if(!Array.isArray(orders)||!orders.length){
+   try{const snap=await getDocs(collection(db,'orders'));const legacy=snap.docs.map(d=>({...d.data(),id:d.id}));if(legacy.length)await request(API+'/orders?action=legacy-import',{method:'POST',body:JSON.stringify({orders:legacy})});}catch(error){console.warn('Legacy orders import skipped:',error);}
+  }
+  if(!Array.isArray(coupons)||!coupons.length){
+   try{const snap=await getDocs(collection(db,'coupons'));const legacy=snap.docs.map(d=>({...d.data(),id:d.id}));if(legacy.length)await request(API+'/coupons?action=legacy-import',{method:'POST',body:JSON.stringify({coupons:legacy})});}catch(error){console.warn('Legacy coupons import skipped:',error);}
+  }
+  for(const name of ['reviews','admin_users','admin_changelog'] as const){
+   const existing=name==='reviews'?reviews:name==='admin_users'?admins:changelog;
+   if(Array.isArray(existing)&&existing.length)continue;
    try{
-    const current=await request<any[]>(collectionPath(name));if(Array.isArray(current)&&current.length)continue;
     const legacy=await getDocs(collection(db,name));
-    for(const entry of legacy.docs){
-     const item={...entry.data(),id:entry.id};
-     await request(API+'/admin-data?collection='+encodeURIComponent(name)+'&ifMissing=true',{method:'POST',body:JSON.stringify({collection:name,item})});
-    }
+    for(const entry of legacy.docs){const item={...entry.data(),id:entry.id};await request(API+'/admin-data?collection='+encodeURIComponent(name)+'&ifMissing=true',{method:'POST',body:JSON.stringify({collection:name,item})});}
    }catch(error){console.warn('Legacy import skipped for '+name,error);}
   }
-  // The production Neon API is the canonical store shared by the website and both installed apps.
-  // Seed defaults only when the corresponding Neon collection is genuinely empty.
-  const [config,gallery,reviews,admins]=await Promise.all([
-   request<SiteConfig>(API+'/config'),request<GalleryItem[]>(API+'/gallery'),
-   request<Review[]>(collectionPath('reviews')),request<AdminUser[]>(collectionPath('admin_users'))
-  ]);
-  if(!config||!Object.keys(config as any).length)await request(API+'/config',{method:'PUT',body:JSON.stringify(initialSiteConfig)});
-  if(!Array.isArray(gallery)||!gallery.length)for(const item of initialGallery)await request(API+'/gallery',{method:'POST',body:JSON.stringify(item)});
-  if(!Array.isArray(reviews)||!reviews.length)for(const item of initialReviews)await saveCollection('reviews',item as any);
-  if(!Array.isArray(admins)||!admins.length)for(const item of initialAdminUsers)await saveCollection('admin_users',item as any);
+  const [savedReviews,savedAdmins]=await Promise.all([request<Review[]>(collectionPath('reviews')),request<AdminUser[]>(collectionPath('admin_users'))]);
+  if(!Array.isArray(savedReviews)||!savedReviews.length)for(const item of initialReviews)await saveCollection('reviews',item as any);
+  if(!Array.isArray(savedAdmins)||!savedAdmins.length)for(const item of initialAdminUsers)await saveCollection('admin_users',item as any);
  })().catch(error=>{initPromise=null;console.error('Inicializace centrálního úložiště selhala:',error);throw error;});
  return initPromise;
 }
