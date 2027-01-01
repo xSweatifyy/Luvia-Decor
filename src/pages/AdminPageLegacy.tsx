@@ -541,7 +541,9 @@ export const AdminPage: React.FC = () => {
     e.stopPropagation();
     try {
       const updatedStock = !product.inStock;
-      await updateProductItem(product.id, { inStock: updatedStock });
+      const stockTracked = product.stockQuantity !== undefined && product.stockQuantity !== null && Number.isFinite(Number(product.stockQuantity));
+      if (stockTracked && updatedStock && Number(product.stockQuantity) <= 0) { addToast('error', 'Nejprve doplňte sklad', 'Nastavte počet kusů v záložce Sklad produktů.'); return; }
+      await updateProductItem(product.id, stockTracked ? { inStock: updatedStock, ...(updatedStock ? {} : { stockQuantity: 0 }) } : { inStock: updatedStock });
           addToast('info', 'Dostupnost změněna', `${product.title}: ${updatedStock ? 'Skladem' : 'Není skladem'}`);
     } catch (err: any) {
       addToast('error', 'Chyba', err.message);
