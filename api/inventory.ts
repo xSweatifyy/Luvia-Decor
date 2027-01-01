@@ -111,15 +111,15 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
       try {
         const statements=items.map((item:any)=>sql`
           WITH target AS (
-            SELECT id,data,COALESCE(NULLIF(data->>'stockQuantity','')::numeric,0) AS previous
+            SELECT id,data,COALESCE(NULLIF(data->>'stockQuantity','')::numeric,0) AS current_stock
             FROM products WHERE id=${item.productId} FOR UPDATE
           ), updated AS (
-            UPDATE products p SET data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(${Number(item.actualQuantity)}::numeric),true),'{inStock}',to_jsonb(${Number(item.actualQuantity)}>0),true),updated_at=NOW()
-            FROM target WHERE p.id=target.id RETURNING p.id,p.data,target.previous
+            UPDATE products p SET data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(target.current_stock+(${Number(item.actualQuantity)}-${Number(item.systemQuantity??0)})),true),'{inStock}',to_jsonb(target.current_stock+(${Number(item.actualQuantity)}-${Number(item.systemQuantity??0)})>0),true),updated_at=NOW()
+            FROM target WHERE p.id=target.id RETURNING p.id,p.data,target.current_stock
           ), logged AS (
             INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,reference_id,created_by)
-            SELECT id,data->>'sku',COALESCE(data->>'title',data->>'name'),${Number(item.actualQuantity)}-previous,previous,${Number(item.actualQuantity)},'Inventurní rozdíl','inventory',${sessionId},${actor}
-            FROM updated WHERE previous<>${Number(item.actualQuantity)} RETURNING id
+            SELECT id,data->>'sku',COALESCE(data->>'title',data->>'name'),${Number(item.actualQuantity)}-${Number(item.systemQuantity??0)},current_stock,current_stock+(${Number(item.actualQuantity)}-${Number(item.systemQuantity??0)}),'Inventurní rozdíl','inventory',${sessionId},${actor}
+            FROM updated WHERE ${Number(item.actualQuantity)}<>${Number(item.systemQuantity??0)} RETURNING id
           ) SELECT COUNT(*) AS changed FROM updated
         `);
         await sql.transaction(statements);
