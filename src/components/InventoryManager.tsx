@@ -70,14 +70,15 @@ export const InventoryManager: React.FC = () => {
   const loadReports=async()=>{
     setReportLoading(true);
     try{
-      const [c,s,a]=await Promise.all([fetch('/api/inventory?action=closures',{cache:'no-store'}),fetch('/api/inventory?action=sessions',{cache:'no-store'}),fetch('/api/inventory?action=alerts',{cache:'no-store'})]);
+      const authQuery='&adminUser='+encodeURIComponent(JSON.stringify(adminUser||{}));
+      const [c,s,a]=await Promise.all([fetch('/api/inventory?action=closures'+authQuery,{cache:'no-store'}),fetch('/api/inventory?action=sessions'+authQuery,{cache:'no-store'}),fetch('/api/inventory?action=alerts'+authQuery,{cache:'no-store'})]);
       const [cd,sd,ad]=await Promise.all([c.json(),s.json(),a.json()]);
       if(!c.ok)throw new Error(cd.error||'Uzávěrky se nepodařilo načíst.');
       if(!s.ok)throw new Error(sd.error||'Inventury se nepodařilo načíst.');
       if(!a.ok)throw new Error(ad.error||'Upozornění skladu se nepodařilo načíst.');
       setClosures(Array.isArray(cd)?cd:[]);setSessions(Array.isArray(sd)?sd:[]);setAlerts(Array.isArray(ad)?ad:[]);
       const open=(Array.isArray(sd)?sd:[]).find((x:any)=>x.status==='open');
-      if(open){setSession(open);setCountDrafts(Object.fromEntries((open.items||[]).filter((x:any)=>x.actualQuantity!==null&&x.actualQuantity!==undefined).map((x:any)=>[x.productId,String(x.actualQuantity)])));}
+      if(open){setSession(open);setCountDrafts(Object.fromEntries((open.items||[]).filter((x:any)=>x.actualQuantity!==null&&x.actualQuantity!==undefined).map((x:any)=>[x.productId,String(x.actualQuantity)])));}else{setSession(null);setCountDrafts({});}
     }catch(error:any){addToast('error','Skladové protokoly',error?.message||'Načtení protokolů selhalo.');}
     finally{setReportLoading(false);}
   };
