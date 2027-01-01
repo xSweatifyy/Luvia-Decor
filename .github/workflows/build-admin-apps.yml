@@ -9,6 +9,7 @@ on:
       - 'package-lock.json'
       - 'capacitor.config.ts'
       - 'desktop/**'
+      - 'src/components/AdminAppInstall.tsx'
       - '.github/workflows/build-admin-apps.yml'
 
 permissions:
