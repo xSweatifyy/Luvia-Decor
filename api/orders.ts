@@ -75,7 +75,7 @@ async function getShippingConfig() {
     }]));
     const normalizeCountryMap = (raw: any) => Object.fromEntries(Object.entries(raw || {}).map(([name, cfg]: [string, any]) => [String(name).toUpperCase(), { enabled: cfg?.enabled !== false, address: Math.max(0, Number(cfg?.address ?? 0)), pickup_point: Math.max(0, Number(cfg?.pickup_point ?? cfg?.pickupPoint ?? 0)), box: Math.max(0, Number(cfg?.box ?? cfg?.pickup_point ?? 0)), codFee: Math.max(0, Number(cfg?.codFee ?? 0)), codFeeAddress: Math.max(0, Number(cfg?.codFeeAddress ?? cfg?.codFee ?? 0)), codFeePickup: Math.max(0, Number(cfg?.codFeePickup ?? cfg?.codFee ?? 0)), addressEnabled: cfg?.addressEnabled !== false, pickupEnabled: cfg?.pickupEnabled !== false, boxEnabled: cfg?.boxEnabled !== false, codAddressEnabled: cfg?.codAddressEnabled !== false, codPickupEnabled: cfg?.codPickupEnabled !== false }]));
     const skCarriers = normalizeCountryMap(saved.skCarriers || DEFAULT_SHIPPING.skCarriers);
-    const deCarriers = normalizeCountryMap(saved.deCarriers || { DHL_DE: { enabled: true, address: 0, pickup_point: 0, box: 0 } });
+    const deCarriers = normalizeCountryMap(saved.deCarriers || { DHL_DE: { enabled: false, address: 0, pickup_point: 0, box: 0 } });
     return { carriers, skCarriers, deCarriers, codEnabled: saved.codEnabled !== false, _configuredCarrierKeys: [...new Set(configuredKeys)], personalPickup: { enabled: saved.personalPickup?.enabled !== false, price: Math.max(0, Number(saved.personalPickup?.price ?? 0)), label: String(saved.personalPickup?.label || DEFAULT_SHIPPING.personalPickup.label) } };
   } catch { return DEFAULT_SHIPPING; }
 }
