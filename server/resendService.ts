@@ -43,7 +43,7 @@ function buildOrderSummaryHtml(order: Order): string {
 }
 
 function buildPaymentHtml(order: Order): string {
-  const accountNumber = '963625003';
+  const accountNumber = '5116553005';
   const bankCode = '5500';
   const amount = Number(order.totalPrice || 0).toFixed(2);
   const variableSymbol = String(order.orderNumber || order.id || '').replace(/\\D/g, '');
@@ -59,7 +59,7 @@ function buildPaymentHtml(order: Order): string {
     message
   });
   const qrUrl = `https://api.paylibo.com/paylibo/generator/czech/image?${qrParams.toString()}`;
-  return `<div style="background:#FAF8F5;border-radius:8px;padding:14px 18px;margin:20px 0;font-size:13px;color:#5C5046;"><strong>Platba bankovním převodem</strong><br><strong>Číslo účtu (ČR):</strong> 963625003/5500<br><strong>IBAN (zahraniční platby):</strong> CZ96 5500 0000 0009 6362 5003<br><strong>SWIFT/BIC:</strong> RZBCCZPP<br><div style="text-align:center;margin-top:16px;"><img src="${qrUrl}" alt="QR kód pro platbu na účet 963625003/5500" width="220" height="220" style="display:inline-block;width:220px;height:220px;max-width:100%;border:1px solid #E3D8CA;border-radius:8px;background:#fff;" /><p style="margin:8px 0 0;font-size:11px;color:#7B6E63;">Naskenujte QR kód ve své bankovní aplikaci. Částka a variabilní symbol jsou vyplněny podle objednávky.</p></div></div>`;
+  return `<div style="background:#FAF8F5;border-radius:8px;padding:14px 18px;margin:20px 0;font-size:13px;color:#5C5046;"><strong>Platba bankovním převodem</strong><br><strong>Číslo účtu (ČR):</strong> 5116553005/5500<br><strong>IBAN (zahraniční platby):</strong> CZ92 5500 0000 0051 1655 3005<br><strong>SWIFT/BIC:</strong> RZBCCZPP<br><div style="text-align:center;margin-top:16px;"><img src="${qrUrl}" alt="QR kód pro platbu na účet 5116553005/5500" width="220" height="220" style="display:inline-block;width:220px;height:220px;max-width:100%;border:1px solid #E3D8CA;border-radius:8px;background:#fff;" /><p style="margin:8px 0 0;font-size:11px;color:#7B6E63;">Naskenujte QR kód ve své bankovní aplikaci. Částka a variabilní symbol jsou vyplněny podle objednávky.</p></div></div>`;
 }
 
 function buildBaseEmail(order: Order, config: SiteConfig, heading: string, intro: string): string {
