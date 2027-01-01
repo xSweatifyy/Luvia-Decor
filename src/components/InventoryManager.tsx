@@ -168,7 +168,7 @@ export const InventoryManager: React.FC = () => {
     try{
       const response=await fetch('/api/inventory?action=finalize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,sessionId:session.id})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Inventuru se nepodařilo uzavřít.');
-      setProducts(prev=>prev.map(product=>{const counted=session.items.find(item=>item.productId===product.id);return counted?{...product,stockQuantity:Number(counted.actualQuantity),inStock:Number(counted.actualQuantity)>0}:product;}));
+      setProducts(prev=>prev.map(product=>{const counted=session.items.find(item=>item.productId===product.id);if(!counted)return product;const variance=Number(counted.actualQuantity)-Number(counted.systemQuantity??0);const next=Number(product.stockQuantity??0)+variance;return {...product,stockQuantity:next,inStock:next>0};}));
       setSession(null);setCountDrafts({});
       addToast('success','Inventura uzavřena',data.summary?.differences+' rozdílových položek bylo zapsáno do skladu.');
       await loadReports();void loadHistory();
