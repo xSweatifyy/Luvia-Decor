@@ -6,6 +6,7 @@ import { Product } from '../types';
 type Movement = { id:number; product_id:string; sku?:string; product_title?:string; quantity_delta:number|string; quantity_before:number|string; quantity_after:number|string; reason:string; source:string; reference_id?:string; created_by?:string; created_at:string };
 type Summary = { productCount:number; trackedCount:number; untrackedCount:number; totalQuantity:number; negativeCount:number; zeroCount:number; lowCount:number; purchaseValue:number|null; purchaseValuedCount:number; missingPurchasePrice:number; saleValue:number|null; saleValuedCount:number };
 type Closure = { id:string; createdAt:string; createdBy:string; title?:string; summary:Summary };
+type StockAlert = { id:string; order_id:string; product_id:string; sku?:string; title:string; available:number|string; requested:number|string; projected:number|string; created_at:string; acknowledged_at?:string|null; acknowledged_by?:string|null };
 type CountItem = { productId:string; sku:string; title:string; systemQuantity:number|null; actualQuantity:number|null; purchasePrice:number|null; salePrice:number|null; countedAt?:string; countedBy?:string };
 type InventorySession = { id:string; title:string; status:string; createdAt:string; items:CountItem[]; };
 
@@ -25,6 +26,7 @@ export const InventoryManager: React.FC = () => {
   const [selected,setSelected] = useState<string>('');
   const [reason,setReason] = useState('Ruční úprava skladu');
   const [closures,setClosures] = useState<Closure[]>([]);
+  const [alerts,setAlerts] = useState<StockAlert[]>([]);
   const [sessions,setSessions] = useState<InventorySession[]>([]);
   const [session,setSession] = useState<InventorySession|null>(null);
   const [countDrafts,setCountDrafts] = useState<Record<string,string>>({});
@@ -68,11 +70,12 @@ export const InventoryManager: React.FC = () => {
   const loadReports=async()=>{
     setReportLoading(true);
     try{
-      const [c,s]=await Promise.all([fetch('/api/inventory?action=closures',{cache:'no-store'}),fetch('/api/inventory?action=sessions',{cache:'no-store'})]);
-      const [cd,sd]=await Promise.all([c.json(),s.json()]);
+      const [c,s,a]=await Promise.all([fetch('/api/inventory?action=closures',{cache:'no-store'}),fetch('/api/inventory?action=sessions',{cache:'no-store'}),fetch('/api/inventory?action=alerts',{cache:'no-store'})]);
+      const [cd,sd,ad]=await Promise.all([c.json(),s.json(),a.json()]);
       if(!c.ok)throw new Error(cd.error||'Uzávěrky se nepodařilo načíst.');
       if(!s.ok)throw new Error(sd.error||'Inventury se nepodařilo načíst.');
-      setClosures(Array.isArray(cd)?cd:[]);setSessions(Array.isArray(sd)?sd:[]);
+      if(!a.ok)throw new Error(ad.error||'Upozornění skladu se nepodařilo načíst.');
+      setClosures(Array.isArray(cd)?cd:[]);setSessions(Array.isArray(sd)?sd:[]);setAlerts(Array.isArray(ad)?ad:[]);
       const open=(Array.isArray(sd)?sd:[]).find((x:any)=>x.status==='open');
       if(open){setSession(open);setCountDrafts(Object.fromEntries((open.items||[]).filter((x:any)=>x.actualQuantity!==null&&x.actualQuantity!==undefined).map((x:any)=>[x.productId,String(x.actualQuantity)])));}
     }catch(error:any){addToast('error','Skladové protokoly',error?.message||'Načtení protokolů selhalo.');}
@@ -164,7 +167,7 @@ export const InventoryManager: React.FC = () => {
     try{
       const response=await fetch('/api/inventory?action=finalize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,sessionId:session.id})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Inventuru se nepodařilo uzavřít.');
-      for(const item of session.items){await updateProductItem(item.productId,{stockQuantity:Number(item.actualQuantity),inStock:Number(item.actualQuantity)>0});}
+      setProducts(prev=>prev.map(product=>{const counted=session.items.find(item=>item.productId===product.id);return counted?{...product,stockQuantity:Number(counted.actualQuantity),inStock:Number(counted.actualQuantity)>0}:product;}));
       setSession(null);setCountDrafts({});
       addToast('success','Inventura uzavřena',data.summary?.differences+' rozdílových položek bylo zapsáno do skladu.');
       await loadReports();void loadHistory();
@@ -172,6 +175,15 @@ export const InventoryManager: React.FC = () => {
     finally{setWorking(false);}
   };
 
+  const acknowledgeAlert=async(alertId:string)=>{
+    try{
+      const response=await fetch('/api/inventory?action=acknowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,alertId})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||'Upozornění se nepodařilo potvrdit.');
+      setAlerts(prev=>prev.map(a=>a.id===alertId?{...a,acknowledged_at:new Date().toISOString(),acknowledged_by:adminUser?.email}:a));
+    }catch(error:any){addToast('error','Upozornění skladu',error?.message||'Operace selhala.');}
+  };
+  const activeAlerts=alerts.filter(a=>!a.acknowledged_at);
+  const alertProductIds=new Set(activeAlerts.map(a=>a.product_id));
   const printReport=()=>window.print();
   const differenceCount=session?.items.filter(x=>x.actualQuantity!==null&&x.actualQuantity!==undefined&&Number(x.systemQuantity??0)!==Number(x.actualQuantity)).length||0;
   const countedCount=session?.items.filter(x=>x.actualQuantity!==null&&x.actualQuantity!==undefined).length||0;
@@ -192,6 +204,7 @@ export const InventoryManager: React.FC = () => {
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-4"><p className="text-xs text-[#817367]">Prodejní hodnota skladu</p><p className="mt-1 text-xl font-bold text-[#2D2723]">{money(summary.saleValue)}</p><p className="text-xs text-[#817367]">{summary.saleValuedCount} oceněných položek</p></div>
     </div>
 
+    {activeAlerts.length>0&&<div className="rounded-2xl border-2 border-red-500 bg-red-50 p-4 text-red-900"><div className="flex items-center gap-2 font-bold"><AlertTriangle className="h-5 w-5"/>SKLADOVÁ UPOZORNĚNÍ – VYŽADUJÍ KONTROLU</div><p className="mt-1 text-sm">Objednávky, které by překročily dostupné zásoby. Zákaznická objednávka byla zablokována a upozornění odesláno ateliéru.</p><div className="mt-3 space-y-2">{activeAlerts.map(alert=><div key={alert.id} className="flex flex-col gap-2 rounded-xl border border-red-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold">{alert.title}</p><p className="text-xs">Objednávka {alert.order_id} · Dostupné {Number(alert.available)} ks · Požadováno {Number(alert.requested)} ks · Výsledek {Number(alert.projected)} ks</p><p className="text-[10px] text-[#817367]">{new Date(alert.created_at).toLocaleString('cs-CZ')} · SKU {alert.sku||'—'}</p></div><button type="button" onClick={()=>void acknowledgeAlert(alert.id)} className="no-print rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white">Potvrdit vyřešení</button></div>)}</div></div>}
     {summary.negativeCount>0&&<div className="rounded-2xl border-2 border-red-500 bg-red-50 p-4 text-red-900"><div className="flex items-center gap-2 font-bold"><AlertTriangle className="h-5 w-5"/>KRITICKÝ STAV – ZÁPORNÝ SKLAD</div><p className="mt-1 text-sm">Nalezeno {summary.negativeCount} produktů se záporným množstvím. Zkontrolujte červeně označené položky a opravte sklad.</p></div>}
 
     <div className="no-print grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -207,10 +220,10 @@ export const InventoryManager: React.FC = () => {
       {canEdit&&<label className="no-print block text-xs font-semibold text-[#67594e]">Důvod ručního nastavení počtu kusů<input value={reason} onChange={e=>setReason(e.target.value)} className="mt-1 w-full rounded-xl border border-[#d9cbbd] px-3 py-2 text-sm" maxLength={240}/></label>}
       <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-xs"><thead><tr className="border-b border-[#e8dfd5] text-[#817367]"><th className="py-2 pr-3">Produkt / SKU</th><th className="py-2 pr-3">Sklad</th><th className="py-2 pr-3">Nákupní cena / ks</th><th className="py-2 pr-3">Prodejní cena / ks</th><th className="py-2 pr-3">Nákupní hodnota</th><th className="py-2 pr-3">Prodejní hodnota</th><th className="no-print py-2">Úpravy</th></tr></thead><tbody>
         {filtered.map(product=>{
-          const stock=stockValue(product);const purchase=purchaseValue(product);const sale=Number.isFinite(Number(product.price))?Number(product.price):null;const negative=stock!==null&&stock<0;const draft=purchaseDrafts[product.id]??(purchase===null?'':String(purchase));const tracked=stock!==null;
-          return <tr key={product.id} className={`border-b border-[#f1ebe4] ${negative?'bg-red-50 text-red-900':stock===0?'bg-rose-50/50':''}`}>
-            <td className="py-2 pr-3"><div className="font-bold">{product.title}</div><div className="mt-1 text-[10px] text-[#817367]">{product.sku?'SKU: '+product.sku+' · ':''}{product.id}</div>{negative&&<div className="mt-1 font-bold text-red-700">CHYBA: SKLAD JE V MÍNUSU</div>}</td>
-            <td className={`py-2 pr-3 font-bold ${negative?'text-red-700':stock===0?'text-rose-700':stock!==null&&stock<=5?'text-amber-700':'text-emerald-700'}`}>{tracked?stock+' ks':'Neevidováno'}</td>
+          const stock=stockValue(product);const purchase=purchaseValue(product);const sale=Number.isFinite(Number(product.price))?Number(product.price):null;const negative=stock!==null&&stock<0;const alert=alertProductIds.has(product.id);const draft=purchaseDrafts[product.id]??(purchase===null?'':String(purchase));const tracked=stock!==null;
+          return <tr key={product.id} className={`border-b border-[#f1ebe4] ${negative||alert?'bg-red-50 text-red-900':stock===0?'bg-rose-50/50':''}`}>
+            <td className="py-2 pr-3"><div className="font-bold">{product.title}</div><div className="mt-1 text-[10px] text-[#817367]">{product.sku?'SKU: '+product.sku+' · ':''}{product.id}</div>{negative&&<div className="mt-1 font-bold text-red-700">CHYBA: SKLAD JE V MÍNUSU</div>}{alert&&<div className="mt-1 font-bold text-red-700">UPOZORNĚNÍ: OBJEDNÁVKA BY ZPŮSOBILA ZÁPORNÝ SKLAD</div>}</td>
+            <td className={`py-2 pr-3 font-bold ${negative||alert?'text-red-700':stock===0?'text-rose-700':stock!==null&&stock<=5?'text-amber-700':'text-emerald-700'}`}>{tracked?stock+' ks':'Neevidováno'}</td>
             <td className="py-2 pr-3">{canEdit?<div className="no-print flex items-center gap-1"><input aria-label={'Nákupní cena '+product.title} type="number" min="0" step="0.01" value={draft} onChange={e=>setPurchaseDrafts(prev=>({...prev,[product.id]:e.target.value}))} placeholder="Doplnit" className="w-24 rounded-md border border-[#d9cbbd] px-2 py-1"/><button type="button" disabled={saving===product.id} onClick={()=>void savePurchasePrice(product)} className="rounded-md bg-[#2D2723] px-2 py-1 text-white disabled:opacity-40"><Save className="h-3 w-3"/></button></div>:money(purchase)}<span className="print-only hidden">{money(purchase)}</span></td>
             <td className="py-2 pr-3">{money(sale)}</td><td className="py-2 pr-3">{tracked&&purchase!==null?money(purchase*stock):'—'}</td><td className="py-2 pr-3">{tracked&&sale!==null?money(sale*stock):'—'}</td>
             <td className="no-print py-2"><div className="flex items-center gap-1"><button type="button" disabled={!canEdit||!tracked||stock===null||saving===product.id} onClick={()=>void adjust(product,-1)} title="Odečíst 1 kus" className="rounded-md border border-[#d9cbbd] p-1.5 disabled:opacity-40"><Minus className="h-3.5 w-3.5"/></button><input aria-label={'Počet kusů '+product.title} disabled={!canEdit} type="number" min="0" step="1" value={drafts[product.id]??(tracked?String(stock):'')} onChange={e=>setDrafts(prev=>({...prev,[product.id]:e.target.value}))} className="w-16 rounded-md border border-[#d9cbbd] px-1 py-1.5 text-center"/><button type="button" disabled={!canEdit||saving===product.id} onClick={()=>void adjust(product,1)} title="Přidat 1 kus" className="rounded-md border border-[#d9cbbd] p-1.5 disabled:opacity-40"><Plus className="h-3.5 w-3.5"/></button><button type="button" disabled={!canEdit||saving===product.id||!tracked&&drafts[product.id]===undefined||!(drafts[product.id]??String(stock??'')).trim()||!Number.isInteger(Number(drafts[product.id]??stock))||Number(drafts[product.id]??stock)<0} onClick={()=>void saveQuantity(product,Number(drafts[product.id]??stock))} className="rounded-md bg-[#2D2723] px-2 py-1.5 text-white disabled:opacity-40"><Save className="h-3.5 w-3.5"/></button></div></td>
