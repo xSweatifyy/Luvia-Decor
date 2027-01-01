@@ -270,6 +270,16 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST' && String(req.query.action || '') === 'rates') { const { fromCountry='CZ', toCountry='CZ', packages=[ZASLAT_PACKAGE], deliveryBranch } = req.body || {}; const rates = await zaslatRates(String(fromCountry), String(toCountry), Array.isArray(packages) && packages.length ? packages : [ZASLAT_PACKAGE], deliveryBranch ? String(deliveryBranch) : undefined); return res.status(200).json({ rates, availableCarriers: [...new Set(rates.map((r:any) => String(r.carrier || '').trim()).filter(Boolean))], package: ZASLAT_PACKAGE }); }
     await ensureTables();
     await ensureInventoryLedger();
+    if (req.method === 'POST' && String(req.query.action || '') === 'legacy-import') {
+      const legacy = Array.isArray(req.body?.orders) ? req.body.orders : [];
+      let imported = 0;
+      for (const order of legacy) {
+        if (!order?.id) continue;
+        const rows = await sql`INSERT INTO orders (id,data,created_at) VALUES (${String(order.id)},${JSON.stringify(order)}::jsonb,${order.createdAt ? new Date(order.createdAt) : new Date()}) ON CONFLICT(id) DO NOTHING RETURNING id`;
+        imported += rows.length;
+      }
+      return res.status(200).json({ success: true, imported, mode: 'insert-only' });
+    }
     if (req.method === 'GET') { const rows = await sql`SELECT id, data FROM orders ORDER BY created_at DESC`; return res.status(200).json(rows.map((row: any) => ({ ...(row.data || {}), id: row.id }))); }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Metoda není podporovaná.' });
     const { customer, items, couponCode, couponSecurityCode, couponApplied, delivery, paymentMethod } = req.body || {};
