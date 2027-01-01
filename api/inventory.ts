@@ -16,6 +16,11 @@ async function ensureTables() {
   await sql`CREATE TABLE IF NOT EXISTS inventory_closures (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,data JSONB NOT NULL)`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_sessions (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',data JSONB NOT NULL)`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_alerts (id TEXT PRIMARY KEY,order_id TEXT NOT NULL,product_id TEXT NOT NULL,sku TEXT,title TEXT NOT NULL,available NUMERIC NOT NULL,requested NUMERIC NOT NULL,projected NUMERIC NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),acknowledged_at TIMESTAMPTZ,acknowledged_by TEXT)`;
+  await sql`CREATE TABLE IF NOT EXISTS cashbook_entries (id TEXT PRIMARY KEY,direction TEXT NOT NULL CHECK(direction IN ('income','expense')),amount NUMERIC NOT NULL CHECK(amount>0),payment_method TEXT NOT NULL,description TEXT NOT NULL,reference TEXT,created_by TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+  await sql`CREATE INDEX IF NOT EXISTS cashbook_entries_created_idx ON cashbook_entries(created_at DESC)`;
+  await sql`CREATE TABLE IF NOT EXISTS cashbook_settings (id INTEGER PRIMARY KEY DEFAULT 1 CHECK(id=1),opening_balance NUMERIC NOT NULL DEFAULT 0,updated_by TEXT,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+  await sql`INSERT INTO cashbook_settings(id,opening_balance) VALUES(1,0) ON CONFLICT(id) DO NOTHING`;
+  await sql`CREATE TABLE IF NOT EXISTS cashbook_closures (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,data JSONB NOT NULL)`;
 }
 const numberOrNull=(value:any):number|null => value===null||value===undefined||value===''||!Number.isFinite(Number(value))?null:Number(value);
 const money=(value:number|null) => value===null?null:Math.round(value*100)/100;
@@ -38,7 +43,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
   try {
     await ensureTables();
     const action=String(req.query.action||'');
-    if(req.method==='GET' && ['closures','sessions','alerts','report'].includes(action) && !canRead(queryAdmin(req))) return res.status(403).json({error:'Přístup ke skladovým protokolům vyžaduje přihlášení.'});
+    if(req.method==='GET' && ['closures','sessions','alerts','report','cashbook-report','cashbook-closures'].includes(action) && !canRead(queryAdmin(req))) return res.status(403).json({error:'Přístup ke skladovým protokolům vyžaduje přihlášení.'});
     if(req.method==='GET' && action==='closures') {
       const rows=await sql`SELECT id,created_at,created_by,data FROM inventory_closures ORDER BY created_at DESC LIMIT 50`;
       return res.status(200).json(rows.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,summary:r.data?.summary||{},title:r.data?.title||'Uzávěrka skladu'})));
@@ -51,6 +56,26 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
       const rows=await sql`SELECT id,order_id,product_id,sku,title,available,requested,projected,created_at,acknowledged_at,acknowledged_by FROM inventory_alerts ORDER BY created_at DESC LIMIT 100`;
       return res.status(200).json(rows);
     }
+    if(req.method==='GET' && action==='cashbook-report') {
+      const [entries24,allTotals,setting,closures]=await Promise.all([
+        sql`SELECT * FROM cashbook_entries WHERE created_at >= NOW()-INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 500`,
+        sql`SELECT direction,payment_method,COALESCE(SUM(amount),0) AS total FROM cashbook_entries GROUP BY direction,payment_method`,
+        sql`SELECT opening_balance FROM cashbook_settings WHERE id=1`,
+        sql`SELECT id,created_at,created_by,data FROM cashbook_closures ORDER BY created_at DESC LIMIT 30`
+      ]);
+      const entries=entries24.map((r:any)=>({id:r.id,direction:r.direction,amount:Number(r.amount),paymentMethod:r.payment_method,description:r.description,reference:r.reference||'',createdBy:r.created_by,createdAt:r.created_at}));
+      const summary:any={income:0,expense:0,cashIncome:0,cashExpense:0,cardIncome:0,cardExpense:0,bankIncome:0,bankExpense:0,otherIncome:0,otherExpense:0,count:entries.length};
+      for(const e of entries){summary[e.direction]+=e.amount;const key=e.paymentMethod==='cash'?'cash':e.paymentMethod==='card'?'card':e.paymentMethod==='bank_transfer'?'bank':'other';summary[key+(e.direction==='income'?'Income':'Expense')]+=e.amount;}
+      const openingBalance=Number(setting[0]?.opening_balance||0);
+      const allCashIncome=Number(allTotals.find((r:any)=>r.direction==='income'&&r.payment_method==='cash')?.total||0);
+      const allCashExpense=Number(allTotals.find((r:any)=>r.direction==='expense'&&r.payment_method==='cash')?.total||0);
+      const cashBalance=money(openingBalance+allCashIncome-allCashExpense);
+      return res.status(200).json({entries,summary:Object.fromEntries(Object.entries(summary).map(([k,v])=>[k,typeof v==='number'?money(v):v])),openingBalance,cashBalance,closures:closures.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,...(r.data||{})}))});
+    }
+    if(req.method==='GET' && action==='cashbook-closures') {
+      const rows=await sql`SELECT id,created_at,created_by,data FROM cashbook_closures ORDER BY created_at DESC LIMIT 50`;
+      return res.status(200).json(rows.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,...(r.data||{})})));
+    }
     if(req.method==='GET' && action==='report') {
       const rows=await sql`SELECT data FROM products ORDER BY LOWER(COALESCE(data->>'title',data->>'name',''))`;
       const products=(rows as any[]).map(r=>r.data||{});
@@ -59,6 +84,35 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
     const body=req.body||{};
     if(!allowed(body.adminUser)) return res.status(403).json({error:'Tato operace vyžaduje oprávnění administrace.'});
     const actor=String(body.adminUser.email).trim().toLowerCase();
+    if(req.method==='POST' && action==='cashbook-entry') {
+      const direction=String(body.direction||''),paymentMethod=String(body.paymentMethod||'cash'),amount=money(body.amount),description=String(body.description||'').trim().slice(0,500),reference=String(body.reference||'').trim().slice(0,160);
+      if(!['income','expense'].includes(direction)||!['cash','card','bank_transfer','other'].includes(paymentMethod)||amount<=0||!description)return res.status(400).json({error:'Vyplňte typ pohybu, kladnou částku, způsob platby a popis.'});
+      const id='cash-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+      const rows=await sql`INSERT INTO cashbook_entries(id,direction,amount,payment_method,description,reference,created_by) VALUES(${id},${direction},${amount},${paymentMethod},${description},${reference||null},${actor}) RETURNING *`;
+      const r=rows[0];return res.status(201).json({success:true,entry:{id:r.id,direction:r.direction,amount:Number(r.amount),paymentMethod:r.payment_method,description:r.description,reference:r.reference||'',createdBy:r.created_by,createdAt:r.created_at}});
+    }
+    if(req.method==='POST' && action==='cashbook-settings') {
+      const opening=Number(body.openingBalance);if(!Number.isFinite(opening)||opening<0||opening>1000000000)return res.status(400).json({error:'Počáteční hotovost musí být nezáporná částka.'});
+      await sql`UPDATE cashbook_settings SET opening_balance=${money(opening)},updated_by=${actor},updated_at=NOW() WHERE id=1`;
+      return res.status(200).json({success:true,openingBalance:money(opening)});
+    }
+    if(req.method==='POST' && action==='cashbook-close') {
+      const [entries,setting,allTotals]=await Promise.all([
+        sql`SELECT * FROM cashbook_entries WHERE created_at >= NOW()-INTERVAL '24 hours' ORDER BY created_at ASC`,
+        sql`SELECT opening_balance FROM cashbook_settings WHERE id=1`,
+        sql`SELECT direction,payment_method,COALESCE(SUM(amount),0) AS total FROM cashbook_entries GROUP BY direction,payment_method`
+      ]);
+      const list=entries.map((r:any)=>({id:r.id,direction:r.direction,amount:Number(r.amount),paymentMethod:r.payment_method,description:r.description,reference:r.reference||'',createdBy:r.created_by,createdAt:r.created_at}));
+      const total=(direction:string,method?:string)=>money(list.filter((e:any)=>e.direction===direction&&(!method||e.paymentMethod===method)).reduce((s:number,e:any)=>s+e.amount,0));
+      const openingBalance=Number(setting[0]?.opening_balance||0);
+      const allCashIncome=Number(allTotals.find((r:any)=>r.direction==='income'&&r.payment_method==='cash')?.total||0);
+      const allCashExpense=Number(allTotals.find((r:any)=>r.direction==='expense'&&r.payment_method==='cash')?.total||0);
+      const cashBalance=money(openingBalance+allCashIncome-allCashExpense);
+      const snapshot={period:'Posledních 24 hodin',from:new Date(Date.now()-86400000).toISOString(),to:new Date().toISOString(),openingBalance,cashBalance,income:total('income'),expense:total('expense'),cashIncome:total('income','cash'),cashExpense:total('expense','cash'),cardIncome:total('income','card'),bankIncome:total('income','bank_transfer'),otherIncome:total('income','other'),entries:list};
+      const id='cash-close-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
+      await sql`INSERT INTO cashbook_closures(id,created_by,data) VALUES(${id},${actor},${JSON.stringify(snapshot)}::jsonb)`;
+      return res.status(201).json({success:true,id,createdAt:snapshot.to,createdBy:actor,...snapshot});
+    }
     if(req.method==='POST' && action==='acknowledge') {
       const alertId=String(body.alertId||'');
       if(!alertId) return res.status(400).json({error:'Chybí ID upozornění.'});
