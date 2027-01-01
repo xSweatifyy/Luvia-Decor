@@ -117,23 +117,19 @@ export const ShippingSettingsManager: React.FC = () => {
   };
 
   const addCarrier = () => {
-    const name = newCarrier.trim();
-    if (!name || shipping.carriers[name]) return;
-    updateShipping(prev => ({
-      ...prev,
-      carriers: {
-        ...prev.carriers,
-        [name]: { enabled: true, address: 0, pickup_point: 0, box: 0 },
-      },
-    }));
+    const name = newCarrier.trim().replace(/\s+/g, ' ');
+    if (!name) { addToast('error', 'Chybí název přepravce', 'Zadejte název nového přepravce.'); return; }
+    if (Object.keys(shipping.carriers || {}).some(existing => existing.toLowerCase() === name.toLowerCase())) { addToast('error', 'Přepravce již existuje', 'Tento přepravce už je v českém ceníku.'); return; }
+    updateShipping(prev => ({ ...prev, carriers: { ...prev.carriers, [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } }));
     setNewCarrier('');
+    addToast('success', 'Přepravce přidán', `${name} byl přidán do českého ceníku. Nezapomeňte uložit nastavení.`);
   };
 
   const updateSkCarrier = (name: string, patch: any) => updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { ...(prev.skCarriers || {})[name], ...patch } } }));
-  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.skCarriers?.[name]) return; updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, codAddressEnabled: true, codPickupEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewSkCarrier(''); };
+  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\s+/g, '_'); if (!name) { addToast('error', 'Chybí název přepravce', 'Zadejte název nového přepravce.'); return; } if (shipping.skCarriers?.[name]) { addToast('error', 'Přepravce již existuje', 'Tento přepravce už je v slovenském ceníku.'); return; } updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, codAddressEnabled: true, codPickupEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewSkCarrier(''); addToast('success', 'Přepravce přidán', `${name} byl přidán do slovenského ceníku. Nezapomeňte uložit nastavení.`); };
   const removeSkCarrier = (name: string) => updateShipping(prev => { const map = { ...(prev.skCarriers || {}) }; delete map[name]; return { ...prev, skCarriers: map }; });
   const updateDeCarrier = (name: string, patch: any) => updateShipping(prev => ({ ...prev, deCarriers: { ...(prev.deCarriers || {}), [name]: { ...(prev.deCarriers || {})[name], ...patch } } }));
-  const addDeCarrier = () => { const name = newDeCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.deCarriers?.[name]) return; updateShipping(prev => ({ ...prev, deCarriers: { ...(prev.deCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, codAddressEnabled: true, codPickupEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewDeCarrier(''); };
+  const addDeCarrier = () => { const name = newDeCarrier.trim().toUpperCase().replace(/\s+/g, '_'); if (!name) { addToast('error', 'Chybí název přepravce', 'Zadejte název nového přepravce.'); return; } if (shipping.deCarriers?.[name]) { addToast('error', 'Přepravce již existuje', 'Tento přepravce už je v německém ceníku.'); return; } updateShipping(prev => ({ ...prev, deCarriers: { ...(prev.deCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, codAddressEnabled: true, codPickupEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewDeCarrier(''); addToast('success', 'Přepravce přidán', `${name} byl přidán do německého ceníku. Nezapomeňte uložit nastavení.`); };
   const removeDeCarrier = (name: string) => updateShipping(prev => { const map = { ...(prev.deCarriers || {}) }; delete map[name]; return { ...prev, deCarriers: map }; });
 
   const removeCarrier = (name: string) => {
