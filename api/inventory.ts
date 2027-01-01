@@ -13,6 +13,7 @@ async function ensureTables() {
   await sql`CREATE TABLE IF NOT EXISTS inventory_movements (id BIGSERIAL PRIMARY KEY,product_id TEXT NOT NULL,sku TEXT,product_title TEXT,quantity_delta NUMERIC NOT NULL,quantity_before NUMERIC NOT NULL,quantity_after NUMERIC NOT NULL,reason TEXT NOT NULL,source TEXT NOT NULL DEFAULT 'manual',reference_id TEXT,created_by TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_closures (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,data JSONB NOT NULL)`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_sessions (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',data JSONB NOT NULL)`;
+  await sql`CREATE TABLE IF NOT EXISTS inventory_alerts (id TEXT PRIMARY KEY,order_id TEXT NOT NULL,product_id TEXT NOT NULL,sku TEXT,title TEXT NOT NULL,available NUMERIC NOT NULL,requested NUMERIC NOT NULL,projected NUMERIC NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),acknowledged_at TIMESTAMPTZ,acknowledged_by TEXT)`;
 }
 const numberOrNull=(value:any):number|null => value===null||value===undefined||value===''||!Number.isFinite(Number(value))?null:Number(value);
 const money=(value:number|null) => value===null?null:Math.round(value*100)/100;
@@ -43,6 +44,10 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
       const rows=await sql`SELECT id,created_at,updated_at,created_by,status,data FROM inventory_sessions ORDER BY created_at DESC LIMIT 30`;
       return res.status(200).json(rows.map((r:any)=>({id:r.id,createdAt:r.created_at,updatedAt:r.updated_at,createdBy:r.created_by,status:r.status,title:r.data?.title||'Inventura',items:r.data?.items||[]})));
     }
+    if(req.method==='GET' && action==='alerts') {
+      const rows=await sql`SELECT id,order_id,product_id,sku,title,available,requested,projected,created_at,acknowledged_at,acknowledged_by FROM inventory_alerts ORDER BY created_at DESC LIMIT 100`;
+      return res.status(200).json(rows);
+    }
     if(req.method==='GET' && action==='report') {
       const rows=await sql`SELECT data FROM products ORDER BY LOWER(COALESCE(data->>'title',data->>'name',''))`;
       const products=(rows as any[]).map(r=>r.data||{});
@@ -51,6 +56,12 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
     const body=req.body||{};
     if(!allowed(body.adminUser)) return res.status(403).json({error:'Tato operace vyžaduje oprávnění administrace.'});
     const actor=String(body.adminUser.email).trim().toLowerCase();
+    if(req.method==='POST' && action==='acknowledge') {
+      const alertId=String(body.alertId||'');
+      if(!alertId) return res.status(400).json({error:'Chybí ID upozornění.'});
+      const rows=await sql`UPDATE inventory_alerts SET acknowledged_at=NOW(),acknowledged_by=${actor} WHERE id=${alertId} AND acknowledged_at IS NULL RETURNING id`;
+      return res.status(200).json({success:true,acknowledged:rows.length>0});
+    }
     if(req.method==='POST' && action==='close') {
       const rows=await sql`SELECT data FROM products ORDER BY LOWER(COALESCE(data->>'title',data->>'name',''))`;
       const products=(rows as any[]).map(r=>r.data||{});
