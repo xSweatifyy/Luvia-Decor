@@ -1,4 +1,4 @@
-name: Build Luvia Decor Admin Apps
+name: Build Luvia Decor Admin Apps # installers
 
 on:
   workflow_dispatch:
