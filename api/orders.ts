@@ -38,6 +38,75 @@ const fixedShipping = (carrier: string, method: string, country: string, items: 
 };
 const DEFAULT_SHIPPING = { carriers: { ...Object.fromEntries(ZASLAT_CARRIERS.map(c => [c, { enabled: true, address: FIXED_SHIPPING[c]?.address ?? 0, pickup_point: FIXED_SHIPPING[c]?.pickup ?? 0, box: FIXED_SHIPPING[c]?.pickup ?? 0 }])), EMAIL: { enabled: true, address: 0, pickup_point: 0, box: 0 }, PENGUINBOX: { enabled: true, address: 59, pickup_point: 59, box: 59 } } as any, skCarriers: { PACKETA_SK: { enabled: true, address: 179, pickup_point: 99, box: 99, codFee: 2 } }, codEnabled: true, personalPickup: { enabled: true, price: 0, label: 'Osobní odběr – Kroměříž' }, _configuredCarrierKeys: [] as string[] };
 async function ensureTables() { await sql`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`; await sql`CREATE TABLE IF NOT EXISTS coupons (id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, type TEXT NOT NULL, value NUMERIC NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), note TEXT, category_ids JSONB NOT NULL DEFAULT '[]'::jsonb, remaining_value NUMERIC)`; await sql`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS category_ids JSONB NOT NULL DEFAULT '[]'::jsonb`; await sql`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`; await sql`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS remaining_value NUMERIC`; await sql`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS security_code TEXT`; await sql`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS max_uses INTEGER`; await sql`ALTER TABLE coupons ADD COLUMN IF NOT EXISTS uses_count INTEGER NOT NULL DEFAULT 0`; await sql`UPDATE coupons SET category_ids = '[]'::jsonb WHERE category_ids IS NULL`; await sql`UPDATE coupons SET remaining_value = value WHERE note = 'gift-voucher' AND remaining_value IS NULL`; }
+async function ensureInventoryLedger() {
+  await sql`CREATE TABLE IF NOT EXISTS inventory_movements (
+    id BIGSERIAL PRIMARY KEY, product_id TEXT NOT NULL, sku TEXT, product_title TEXT,
+    quantity_delta NUMERIC NOT NULL, quantity_before NUMERIC NOT NULL, quantity_after NUMERIC NOT NULL,
+    reason TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'manual', reference_id TEXT,
+    created_by TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_reference_unique ON inventory_movements(source,reference_id,product_id) WHERE reference_id IS NOT NULL`;
+  await sql`CREATE INDEX IF NOT EXISTS inventory_movements_product_created_idx ON inventory_movements(product_id,created_at DESC)`;
+}
+
+async function reserveOrderStock(items: any[], orderId: string) {
+  const lines = items.filter(item => item.productId && item.productId !== 'custom').map(item => ({ product_id:String(item.productId), quantity:Math.max(1,Math.floor(Number(item.quantity)||1)) }));
+  if (!lines.length) return { ok:true, missing:0, insufficient:0 };
+  const rows = await sql`
+    WITH requested AS (
+      SELECT product_id,SUM(quantity)::numeric AS quantity
+      FROM jsonb_to_recordset(${JSON.stringify(lines)}::jsonb) AS x(product_id text,quantity numeric)
+      GROUP BY product_id
+    ), locked AS MATERIALIZED (
+      SELECT p.id,p.data, NULLIF(p.data->>'stockQuantity','')::numeric AS stock, r.quantity
+      FROM requested r JOIN products p ON p.id=r.product_id
+      FOR UPDATE OF p
+    ), guard AS (
+      SELECT (SELECT COUNT(*) FROM requested)-(SELECT COUNT(*) FROM locked) AS missing,
+        COUNT(*) FILTER (WHERE stock IS NOT NULL AND stock<quantity) AS insufficient
+      FROM locked
+    ), updated AS (
+      UPDATE products p SET
+        data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(l.stock-l.quantity),true),'{inStock}',to_jsonb(l.stock-l.quantity>0),true),
+        updated_at=NOW()
+      FROM locked l CROSS JOIN guard g
+      WHERE p.id=l.id AND l.stock IS NOT NULL AND g.missing=0 AND g.insufficient=0
+      RETURNING p.id,p.data,l.stock AS previous_stock,l.quantity
+    ), logged AS (
+      INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,reference_id)
+      SELECT u.id,u.data->>'sku',COALESCE(u.data->>'title',u.data->>'name'),-u.quantity,u.previous_stock,u.previous_stock-u.quantity,
+        'Automatické odečtení při objednávce','order',${orderId}
+      FROM updated u ON CONFLICT DO NOTHING RETURNING product_id
+    )
+    SELECT guard.missing,guard.insufficient,(SELECT COUNT(*) FROM updated) AS updated_count FROM guard
+  `;
+  const result = rows[0] || { missing:0, insufficient:0, updated_count:0 };
+  return { ok:Number(result.missing)===0 && Number(result.insufficient)===0, missing:Number(result.missing), insufficient:Number(result.insufficient), updated:Number(result.updated_count) };
+}
+
+async function restoreOrderStock(orderId: string) {
+  await sql`
+    WITH deducted AS (
+      SELECT product_id,SUM(-quantity_delta)::numeric AS quantity
+      FROM inventory_movements WHERE source='order' AND reference_id=${orderId} AND quantity_delta<0
+      GROUP BY product_id
+    ), claimed AS (
+      INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,reference_id)
+      SELECT p.id,p.data->>'sku',COALESCE(p.data->>'title',p.data->>'name'),d.quantity,
+        COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0),
+        COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+d.quantity,
+        'Vrácení zásoby po neuložené objednávce','order_restore',${orderId}
+      FROM deducted d JOIN products p ON p.id=d.product_id
+      ON CONFLICT DO NOTHING RETURNING product_id,quantity_delta
+    ), updated AS (
+      UPDATE products p SET
+        data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+c.quantity_delta),true),'{inStock}',to_jsonb(COALESCE(NULLIF(p.data->>'stockQuantity','')::numeric,0)+c.quantity_delta>0),true),
+        updated_at=NOW()
+      FROM claimed c WHERE p.id=c.product_id RETURNING p.id
+    ) SELECT COUNT(*) AS restored FROM updated
+  `;
+}
+
 async function getShippingConfig() {
   try {
     await sql`CREATE TABLE IF NOT EXISTS app_state (id INT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
@@ -177,6 +246,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST' && String(req.query.action || '') === 'trell-sync') return await handleTrellSync(req, res);
     if (req.method === 'POST' && String(req.query.action || '') === 'rates') { const { fromCountry='CZ', toCountry='CZ', packages=[ZASLAT_PACKAGE], deliveryBranch } = req.body || {}; const rates = await zaslatRates(String(fromCountry), String(toCountry), Array.isArray(packages) && packages.length ? packages : [ZASLAT_PACKAGE], deliveryBranch ? String(deliveryBranch) : undefined); return res.status(200).json({ rates, availableCarriers: [...new Set(rates.map((r:any) => String(r.carrier || '').trim()).filter(Boolean))], package: ZASLAT_PACKAGE }); }
     await ensureTables();
+    await ensureInventoryLedger();
     if (req.method === 'GET') { const rows = await sql`SELECT id, data FROM orders ORDER BY created_at DESC`; return res.status(200).json(rows.map((row: any) => ({ ...(row.data || {}), id: row.id }))); }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Metoda není podporovaná.' });
     const { customer, items, couponCode, couponSecurityCode, couponApplied, delivery, paymentMethod } = req.body || {};
@@ -198,11 +268,11 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     if (couponApplied === true && submittedCouponCode) { const code = submittedCouponCode.toUpperCase(); const rows = await sql`SELECT id, code, type, value, active, note, category_ids, remaining_value, security_code, expires_at, max_uses, uses_count FROM coupons WHERE UPPER(TRIM(code)) = ${code} AND active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (max_uses IS NULL OR uses_count < max_uses) LIMIT 1`; if (!rows.length) return res.status(400).json({ error: 'Slevový kód je neplatný, deaktivovaný, vypršel nebo už dosáhl maximálního počtu použití.' }); const coupon = rows[0]; appliedCouponCode = coupon.code; if (coupon.note !== 'gift-voucher') couponUseId = String(coupon.id); if (String(coupon.note || '').startsWith('shipping-discount:')) { const discountType = String(coupon.note).split(':')[1] === 'percent' ? 'percent' : 'fixed'; shippingDiscount = discountType === 'percent' ? Math.min(shipping, Math.round(shipping * Number(coupon.value) / 100)) : Math.min(shipping, Number(coupon.value) || 0); shipping = Math.max(0, shipping - shippingDiscount); } else if (String(coupon.note || '').startsWith('free-shipping:') || coupon.type === 'shipping') { const bits = String(coupon.note || 'free-shipping:all').split(':'); const scope = bits[1] === 'carrier' ? 'carrier' : 'all'; const allowedCarrier = String(bits[2] || '').toUpperCase(); if (scope === 'carrier' && allowedCarrier !== carrier) return res.status(400).json({ error: `Tento kód platí pouze pro dopravce ${allowedCarrier}.` }); shippingDiscount = shipping; shipping = 0; } else { const categoryIds = Array.isArray(coupon.category_ids) ? coupon.category_ids.map(String) : []; const allowed = new Set(categoryIds.map(normalizeCategory)); const eligibleItems = allowed.size ? orderItems.filter((item: any) => allowed.has(normalizeCategory(item.category))) : orderItems; if (allowed.size && !eligibleItems.length) return res.status(400).json({ error: 'Tento slevový kód nelze použít na žádný produkt v košíku.' }); const eligibleSubtotal = eligibleItems.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0); if (coupon.note === 'gift-voucher') { const suppliedSecurity = String(couponSecurityCode || '').trim().toUpperCase(); if (!suppliedSecurity || !coupon.security_code || String(coupon.security_code).trim().toUpperCase() !== suppliedSecurity) return res.status(403).json({ error: 'Bezpečnostní kód dárkové karty není správný.' }); const remaining = Number(coupon.remaining_value ?? coupon.value); if (remaining <= 0) return res.status(400).json({ error: 'Dárkový poukaz je již vyčerpán.' }); discount = Math.min(remaining, eligibleSubtotal); voucherConsumed = discount; voucherId = coupon.id; } else if (coupon.type === 'percent') discount = Math.min(eligibleSubtotal, Math.round(eligibleSubtotal * Number(coupon.value) / 100)); else discount = Math.min(eligibleSubtotal, Number(coupon.value) || 0); } }
     if (paymentMethod === 'cod_after_shipping') { const goodsValueForCod = Math.max(0, subtotal - discount); const codPriceBand = Math.max(1, Math.ceil(goodsValueForCod / 1000)); codFee = Math.max(0, codFee) * codPriceBand; }
     if (voucherId && voucherConsumed > 0) { const updated = await sql`UPDATE coupons SET remaining_value = GREATEST(0, COALESCE(remaining_value, value) - ${voucherConsumed}), active = CASE WHEN COALESCE(remaining_value, value) - ${voucherConsumed} <= 0 THEN FALSE ELSE active END WHERE id = ${voucherId} AND active = TRUE AND COALESCE(remaining_value, value) >= ${voucherConsumed} RETURNING remaining_value`; if (!updated.length) return res.status(409).json({ error: 'Dárkový poukaz byl mezitím použit. Zkontrolujte jeho zbývající hodnotu.' }); }
-    const id = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; const orderNumber = `LUV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`; const vs = variableSymbol(orderNumber);
+    const id = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; const stockReservation = await reserveOrderStock(orderItems, id); if (!stockReservation.ok) { if (voucherId && voucherConsumed > 0) await sql`UPDATE coupons SET remaining_value = COALESCE(remaining_value, value) + ${voucherConsumed}, active = TRUE WHERE id = ${voucherId}`; return res.status(409).json({ error: stockReservation.missing ? 'Některá položka již není dostupná ve skladové evidenci. Obnovte košík a zkuste objednávku znovu.' : 'Požadované množství není skladem. Upravte počet kusů v košíku.', stock: stockReservation }); } const orderNumber = `LUV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`; const vs = variableSymbol(orderNumber);
     const normalizedDelivery = deliveryMethod === 'personal_pickup' ? { method: 'personal_pickup' } : isEmailDelivery ? { method: 'email', carrier: 'EMAIL', country: String(delivery?.country || 'CZ'), shippingBaseExVat: 0, fuelSurchargeRate: 0, shippingIncludesVat: true } : { method: deliveryMethod, carrier, country: String(delivery?.country || (String(customer.country || '').toLowerCase().includes('slov') ? 'SK' : String(customer.country || '').toLowerCase().includes('něme') ? 'DE' : 'CZ')), ...(deliveryMethod === 'pickup_point' || deliveryMethod === 'box' ? { pickupPoint: String(delivery?.pickupPoint || '').trim(), ...(delivery?.pickupPointAddress ? { pickupPointAddress: String(delivery.pickupPointAddress).trim() } : {}), ...(delivery?.pickupPointId ? { pickupPointId: String(delivery.pickupPointId) } : {}) } : {}), ...(delivery?.zaslatPickupBranch ? { zaslatPickupBranch: String(delivery.zaslatPickupBranch), pickupPointCode: String(delivery.zaslatPickupBranch) } : {}), shippingPrice: Math.max(0, Number(delivery?.shippingPrice ?? shipping + shippingDiscount) || 0), shippingBaseExVat: deliveryMethod === 'address' ? FIXED_SHIPPING[carrier]?.address : FIXED_SHIPPING[carrier]?.pickup, fuelSurchargeRate: 10.5, shippingIncludesVat: true };
     const newOrder: any = { id, orderNumber, variableSymbol: vs, paymentMethod: paymentMethod || 'bank_transfer', createdAt: new Date().toISOString(), customer: { fullName: customer.fullName, email: customer.email, phone: customer.phone, street: customer.street || '', city: customer.city || '', zip: customer.zip || '', country: customer.country || 'Česká republika', billingAddress: { street: String(customer.billingAddress?.street || '').trim(), city: String(customer.billingAddress?.city || '').trim(), zip: String(customer.billingAddress?.zip || '').trim(), country: String(customer.billingAddress?.country || customer.country || 'Česká republika').trim() }, deliveryAddress: { street: String(customer.deliveryAddress?.street || customer.street || '').trim(), city: String(customer.deliveryAddress?.city || customer.city || '').trim(), zip: String(customer.deliveryAddress?.zip || customer.zip || '').trim(), country: String(customer.deliveryAddress?.country || customer.country || 'Česká republika').trim() }, note: customer.note || '' }, items: orderItems, subtotal, shipping, codFee: codFee || undefined, shippingPaidInAdvance: paymentMethod === 'cod_after_shipping' ? shipping + codFee : undefined, codAmount: paymentMethod === 'cod_after_shipping' ? Math.max(0, subtotal - discount) : undefined, shippingDiscount: shippingDiscount || undefined, discount: discount || undefined, couponCode: appliedCouponCode, giftVoucherUsed: voucherConsumed || undefined, totalPrice: Math.max(0, subtotal - discount + shipping + codFee), delivery: normalizedDelivery, withdrawalToken: randomBytes(32).toString('hex'), status: 'nova', emails: { customer: false, seller: false } };
-    if (couponUseId) { const reserved = await sql`UPDATE coupons SET uses_count = uses_count + 1 WHERE id = ${couponUseId} AND active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (max_uses IS NULL OR uses_count < max_uses) RETURNING uses_count`; if (!reserved.length) { if (voucherId && voucherConsumed > 0) await sql`UPDATE coupons SET remaining_value = COALESCE(remaining_value, value) + ${voucherConsumed}, active = TRUE WHERE id = ${voucherId}`; return res.status(409).json({ error: 'Tento slevový kód již dosáhl maximálního počtu použití. Obnovte košík a použijte jiný kód.' }); } couponUseReserved = true; }
-    try { await sql`INSERT INTO orders (id, data) VALUES (${id}, ${JSON.stringify(newOrder)}::jsonb)`; } catch (insertError) { if (couponUseReserved && couponUseId) await sql`UPDATE coupons SET uses_count = GREATEST(0, uses_count - 1) WHERE id = ${couponUseId}`; if (voucherId && voucherConsumed > 0) await sql`UPDATE coupons SET remaining_value = COALESCE(remaining_value, value) + ${voucherConsumed}, active = TRUE WHERE id = ${voucherId}`; throw insertError; }
+    if (couponUseId) { const reserved = await sql`UPDATE coupons SET uses_count = uses_count + 1 WHERE id = ${couponUseId} AND active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (max_uses IS NULL OR uses_count < max_uses) RETURNING uses_count`; if (!reserved.length) { await restoreOrderStock(id); if (voucherId && voucherConsumed > 0) await sql`UPDATE coupons SET remaining_value = COALESCE(remaining_value, value) + ${voucherConsumed}, active = TRUE WHERE id = ${voucherId}`; return res.status(409).json({ error: 'Tento slevový kód již dosáhl maximálního počtu použití. Obnovte košík a použijte jiný kód.' }); } couponUseReserved = true; }
+    try { await sql`INSERT INTO orders (id, data) VALUES (${id}, ${JSON.stringify(newOrder)}::jsonb)`; } catch (insertError) { await restoreOrderStock(id); if (couponUseReserved && couponUseId) await sql`UPDATE coupons SET uses_count = GREATEST(0, uses_count - 1) WHERE id = ${couponUseId}`; if (voucherId && voucherConsumed > 0) await sql`UPDATE coupons SET remaining_value = COALESCE(remaining_value, value) + ${voucherConsumed}, active = TRUE WHERE id = ${voucherId}`; throw insertError; }
     try { newOrder.emails = await sendOrderEmails(newOrder); } catch (emailError: any) { newOrder.emails = { customer: false, seller: false, error: emailError?.message || 'Odeslání e-mailu selhalo.', failedAt: new Date().toISOString() }; }
     await sql`UPDATE orders SET data = ${JSON.stringify(newOrder)}::jsonb WHERE id = ${id}`;
     return res.status(201).json({ success: true, order: newOrder });
