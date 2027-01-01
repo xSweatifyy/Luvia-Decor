@@ -11,6 +11,8 @@ export type ShippingCarrierConfig = {
   codFeeAddress?: number;
   codFeePickup?: number;
   codEnabled?: boolean;
+  codAddressEnabled?: boolean;
+  codPickupEnabled?: boolean;
   addressEnabled?: boolean;
   pickupEnabled?: boolean;
   boxEnabled?: boolean;
@@ -58,6 +60,8 @@ const normalize = (value: unknown): ShippingConfig => {
       codFeeAddress: Math.max(0, Number((c as any)?.codFeeAddress ?? (c as any)?.codFee ?? 0)),
       codFeePickup: Math.max(0, Number((c as any)?.codFeePickup ?? (c as any)?.codFee ?? 0)),
       codEnabled: (c as any)?.codEnabled !== false,
+      codAddressEnabled: (c as any)?.codAddressEnabled !== false,
+      codPickupEnabled: (c as any)?.codPickupEnabled !== false,
       addressEnabled: (c as any)?.addressEnabled !== false,
       pickupEnabled: (c as any)?.pickupEnabled !== false,
       boxEnabled: (c as any)?.boxEnabled !== false,
@@ -66,7 +70,7 @@ const normalize = (value: unknown): ShippingConfig => {
 
   const pp = source?.personalPickup;
   const skRaw: any = (source as any)?.skCarriers || { PACKETA_SK: { enabled: true, address: 179, pickup_point: 99, box: 99, codFee: 2 } };
-  const skCarriers = Object.fromEntries(Object.entries(skRaw).map(([name, value]: [string, any]) => [name, { enabled: value?.enabled !== false, address: Math.max(0, Number(value?.address ?? 0)), pickup_point: Math.max(0, Number(value?.pickup_point ?? 0)), box: Math.max(0, Number(value?.box ?? value?.pickup_point ?? 0)), codFee: Math.max(0, Number(value?.codFee ?? 0)), codFeeAddress: Math.max(0, Number(value?.codFeeAddress ?? value?.codFee ?? 0)), codFeePickup: Math.max(0, Number(value?.codFeePickup ?? value?.codFee ?? 0)), codEnabled: value?.codEnabled !== false, addressEnabled: value?.addressEnabled !== false, pickupEnabled: value?.pickupEnabled !== false, boxEnabled: value?.boxEnabled !== false }])));
+  const skCarriers = Object.fromEntries(Object.entries(skRaw).map(([name, value]: [string, any]) => [name, { enabled: value?.enabled !== false, address: Math.max(0, Number(value?.address ?? 0)), pickup_point: Math.max(0, Number(value?.pickup_point ?? 0)), box: Math.max(0, Number(value?.box ?? value?.pickup_point ?? 0)), codFee: Math.max(0, Number(value?.codFee ?? 0)), codFeeAddress: Math.max(0, Number(value?.codFeeAddress ?? value?.codFee ?? 0)), codFeePickup: Math.max(0, Number(value?.codFeePickup ?? value?.codFee ?? 0)), codEnabled: value?.codEnabled !== false, codAddressEnabled: value?.codAddressEnabled !== false, codPickupEnabled: value?.codPickupEnabled !== false, addressEnabled: value?.addressEnabled !== false, pickupEnabled: value?.pickupEnabled !== false, boxEnabled: value?.boxEnabled !== false }])));
   return {
     initialized: true,
     carriers,
@@ -121,7 +125,7 @@ export const ShippingSettingsManager: React.FC = () => {
   };
 
   const updateSkCarrier = (name: string, patch: any) => updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { ...(prev.skCarriers || {})[name], ...patch } } }));
-  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.skCarriers?.[name]) return; updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewSkCarrier(''); };
+  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.skCarriers?.[name]) return; updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, codAddressEnabled: true, codPickupEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewSkCarrier(''); };
   const removeSkCarrier = (name: string) => updateShipping(prev => { const map = { ...(prev.skCarriers || {}) }; delete map[name]; return { ...prev, skCarriers: map }; });
 
   const removeCarrier = (name: string) => {
@@ -283,7 +287,7 @@ export const ShippingSettingsManager: React.FC = () => {
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
                     {input(carrier.box, n => updateCarrier(name, { box: n }))}
                   </label>
-                  <label className="text-xs font-semibold text-[#5C5046]"><span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).codEnabled !== false} onChange={e => updateCarrier(name, { codEnabled: e.target.checked } as any)}/> Dobírka aktivní</span> Dobírka – výdejní místo / box<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeePickup ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeePickup: n } as any))}</label><label className="text-xs font-semibold text-[#5C5046]"><span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).codEnabled !== false} onChange={e => updateCarrier(name, { codEnabled: e.target.checked } as any)}/> Dobírka aktivní</span> Dobírka – na adresu<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeeAddress ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeeAddress: n } as any))}</label>
+                  <label className="text-xs font-semibold text-[#5C5046]"><span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).codPickupEnabled !== false} onChange={e => updateCarrier(name, { codPickupEnabled: e.target.checked } as any)}/> Dobírka aktivní</span> Dobírka – výdejní místo / box<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeePickup ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeePickup: n } as any))}</label><label className="text-xs font-semibold text-[#5C5046]"><span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).codAddressEnabled !== false} onChange={e => updateCarrier(name, { codAddressEnabled: e.target.checked } as any)}/> Dobírka aktivní</span> Dobírka – na adresu<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeeAddress ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeeAddress: n } as any))}</label>
                 </div>
               </div>
             ))}
