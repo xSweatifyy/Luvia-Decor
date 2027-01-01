@@ -30,6 +30,7 @@ export function initializeFirestoreIfNeeded():Promise<void>{
   // Import legacy-only admin records once; existing Neon rows are never overwritten.
   for(const name of ['reviews','admin_users','admin_changelog']){
    try{
+    const current=await request<any[]>(collectionPath(name));if(Array.isArray(current)&&current.length)continue;
     const legacy=await getDocs(collection(db,name));
     for(const entry of legacy.docs){
      const item={...entry.data(),id:entry.id};
