@@ -22,7 +22,8 @@ const DEFAULT_SHIPPING: ShippingConfig = {
   initialized: true,
   carriers: {
     DPD: { enabled: true, address: 105, pickup_point: 75, box: 75 },
-    ZASILKOVNA: { enabled: true, address: 89, pickup_point: 62, box: 62 },
+    PPL: { enabled: true, address: 78, pickup_point: 78, box: 78 },
+    ZASILKOVNA: { enabled: true, address: 0, pickup_point: 100, box: 100 },
     PENGUINBOX: { enabled: true, address: 0, pickup_point: 59, box: 59 },
     GLS: { enabled: true, address: 68, pickup_point: 68, box: 68 },
     BALIKOVNA: { enabled: true, address: 75, pickup_point: 64, box: 64 },
