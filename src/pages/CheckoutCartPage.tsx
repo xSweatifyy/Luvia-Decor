@@ -8,7 +8,6 @@ type Destination = 'cz' | 'sk';
 type Shipping = { enabled?: boolean; address?: number; pickup_point?: number; box?: number; zaslatCarrier?: string; rate?: number; addressEnabled?: boolean; pickupEnabled?: boolean; boxEnabled?: boolean; codAddressEnabled?: boolean; codPickupEnabled?: boolean; codFee?: number; codFeeAddress?: number; codFeePickup?: number };
 const ZASLAT_LABELS: Record<string,string> = { PPL:'PPL', DPD:'DPD', GLS:'GLS', WEDO:'One by Allegro', BALIKOVNA:'Balíkovna', ZASILKOVNA:'Zásilkovna', UPS:'UPS Standard', PACKETA_SK:'Zásilkovna / Packeta SK', PENGUINBOX:'Penguin Box' };
 const FIXED_SHIPPING: Record<string,{pickup:number;address?:number}> = { BALIKOVNA:{pickup:64,address:75}, DPD:{pickup:0}, GLS:{pickup:68}, WEDO:{pickup:75}, PPL:{pickup:78}, ZASILKOVNA:{pickup:100}, PACKETA_SK:{pickup:99,address:179}, PENGUINBOX:{pickup:59}, UPS:{pickup:0,address:356} };
-|-$/g,'')));
 const DEFAULT = { carriers: {} as Record<string,Shipping>, personalPickup: { enabled: true, price: 0, label: 'Osobní odběr – Kroměříž' } };
 const DOMESTIC_ACCOUNT = '963625003/5500';
 const INTERNATIONAL_IBAN = 'CZ96 5500 0000 0009 6362 5003';
