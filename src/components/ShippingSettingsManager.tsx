@@ -12,6 +12,8 @@ export type ShippingCarrierConfig = {
 export type ShippingConfig = {
   initialized?: boolean;
   carriers: Record<string, ShippingCarrierConfig>;
+  skCarriers?: Record<string, ShippingCarrierConfig & { codFee?: number }>;
+  codEnabled?: boolean;
   personalPickup: { enabled: boolean; price: number; label: string };
 };
 
@@ -47,9 +49,13 @@ const normalize = (value: unknown): ShippingConfig => {
   });
 
   const pp = source?.personalPickup;
+  const skRaw: any = (source as any)?.skCarriers || { PACKETA_SK: { enabled: true, address: 179, pickup_point: 99, box: 99, codFee: 2 } };
+  const skCarriers = Object.fromEntries(Object.entries(skRaw).map(([name, value]: [string, any]) => [name, { enabled: value?.enabled !== false, address: Math.max(0, Number(value?.address ?? 0)), pickup_point: Math.max(0, Number(value?.pickup_point ?? 0)), box: Math.max(0, Number(value?.box ?? value?.pickup_point ?? 0)), codFee: Math.max(0, Number(value?.codFee ?? 0)) }]));
   return {
     initialized: true,
     carriers,
+    skCarriers,
+    codEnabled: (source as any)?.codEnabled !== false,
     personalPickup: {
       enabled: pp?.enabled !== false,
       price: Math.max(0, Number(pp?.price ?? 0)),
@@ -63,6 +69,7 @@ export const ShippingSettingsManager: React.FC = () => {
   const [shipping, setShipping] = useState<ShippingConfig>(() => normalize(config?.shipping));
   const [saving, setSaving] = useState(false);
   const [newCarrier, setNewCarrier] = useState('');
+  const [newSkCarrier, setNewSkCarrier] = useState('');
   const dirtyRef = useRef(false);
 
   useEffect(() => {
@@ -96,6 +103,10 @@ export const ShippingSettingsManager: React.FC = () => {
     }));
     setNewCarrier('');
   };
+
+  const updateSkCarrier = (name: string, patch: any) => updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { ...(prev.skCarriers || {})[name], ...patch } } }));
+  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.skCarriers?.[name]) return; updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0 } } })); setNewSkCarrier(''); };
+  const removeSkCarrier = (name: string) => updateShipping(prev => { const map = { ...(prev.skCarriers || {}) }; delete map[name]; return { ...prev, skCarriers: map }; });
 
   const removeCarrier = (name: string) => {
     updateShipping(prev => {
@@ -206,6 +217,7 @@ export const ShippingSettingsManager: React.FC = () => {
         </div>
 
         <div className="p-6 sm:p-8 space-y-6">
+          <div className="rounded-2xl border border-[#E3DACF] p-5 bg-[#FAF8F5] flex items-center justify-between gap-4"><div><b>Dobírka po zaplacení přepravy</b><p className="text-xs text-[#817469] mt-1">Zákazník předem uhradí dopravu a dobírkový poplatek, zboží zaplatí dopravci.</p></div><input type="checkbox" checked={shipping.codEnabled !== false} onChange={e => updateShipping(prev => ({ ...prev, codEnabled: e.target.checked }))}/></div>
           <div className="grid gap-4">
             {Object.entries(shipping.carriers).map(([name, carrier]) => (
               <div key={name} className="rounded-2xl border border-[#E3DACF] p-5 bg-white">
@@ -255,6 +267,7 @@ export const ShippingSettingsManager: React.FC = () => {
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
                     {input(carrier.box, n => updateCarrier(name, { box: n }))}
                   </label>
+                  <label className="text-xs font-semibold text-[#5C5046]">Poplatek za dobírku<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>{input(Number((carrier as any).codFee || 0), n => updateCarrier(name, { codFee: n } as any))}
                 </div>
               </div>
             ))}
@@ -304,6 +317,7 @@ export const ShippingSettingsManager: React.FC = () => {
             </div>
           </div>
 
+          <div className="rounded-2xl border border-[#E3DACF] p-5 bg-[#FAF8F5]"><h3 className="font-bold text-lg mb-1">Slovensko – přepravci a ceny (Kč)</h3><p className="text-xs text-[#817469] mb-4">Samostatný ceník pro slovenské objednávky.</p>{Object.entries(shipping.skCarriers || {}).map(([name, carrier]: [string, any]) => <div key={name} className="rounded-xl border border-[#E3DACF] bg-white p-4 mb-3"><div className="flex justify-between items-center mb-3"><b>{name === 'PACKETA_SK' ? 'Packeta / Zásilkovna SK' : name}</b><div className="flex gap-3 items-center"><label className="text-xs"><input type="checkbox" checked={carrier.enabled} onChange={e => updateSkCarrier(name, { enabled: e.target.checked })}/> Aktivní</label><button type="button" onClick={() => removeSkCarrier(name)} className="text-stone-400 hover:text-rose-600"><Trash2 className="w-4 h-4"/></button></div></div><div className="grid sm:grid-cols-4 gap-3">{(['address','pickup_point','box'] as const).map(key => <label key={key} className="text-xs">{key === 'address' ? 'Na adresu' : key === 'pickup_point' ? 'Výdejní místo' : 'Box'} (Kč){input(carrier[key], n => updateSkCarrier(name, { [key]: n }))}</label>)}<label className="text-xs">Poplatek dobírky (Kč){input(Number(carrier.codFee || 0), n => updateSkCarrier(name, { codFee: n }))}</label></div></div>)}<div className="flex gap-2"><input value={newSkCarrier} onChange={e => setNewSkCarrier(e.target.value)} placeholder="Název přepravce pro SK" className="flex-1 px-3 py-2.5 bg-white border border-[#E3DACF] rounded-xl text-sm"/><button type="button" onClick={addSkCarrier} className="px-4 py-2 bg-[#FAF5EE] border rounded-xl text-xs font-bold"><Plus className="inline w-4 h-4"/> Přidat</button></div></div>
           <div className="pt-2 border-t border-[#EFE7DE]">
             <div className="font-bold text-[#2D2723] mb-3">Přidat dalšího přepravce</div>
             <div className="flex gap-2 max-w-xl">
