@@ -1,3 +1,5 @@
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { Product, Order, SiteConfig, GalleryItem, Review, AdminUser, Coupon } from '../types';
 import { initialSiteConfig, initialGallery, initialReviews, initialAdminUsers } from '../data/initialData';
 
@@ -25,6 +27,16 @@ async function deleteCollection(collection:string,id:string):Promise<void>{await
 let initPromise:Promise<void>|null=null;
 export function initializeFirestoreIfNeeded():Promise<void>{
  if(!initPromise)initPromise=(async()=>{
+  // Import legacy-only admin records once; existing Neon rows are never overwritten.
+  for(const name of ['reviews','admin_users','admin_changelog']){
+   try{
+    const legacy=await getDocs(collection(db,name));
+    for(const entry of legacy.docs){
+     const item={...entry.data(),id:entry.id};
+     await request(API+'/admin-data?collection='+encodeURIComponent(name)+'&ifMissing=true',{method:'POST',body:JSON.stringify({collection:name,item})});
+    }
+   }catch(error){console.warn('Legacy import skipped for '+name,error);}
+  }
   // The production Neon API is the canonical store shared by the website and both installed apps.
   // Seed defaults only when the corresponding Neon collection is genuinely empty.
   const [config,gallery,reviews,admins]=await Promise.all([
