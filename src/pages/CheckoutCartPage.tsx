@@ -63,7 +63,8 @@ export const CheckoutCartPage: React.FC = () => {
   const eligibleCouponSubtotal = useMemo(() => appliedCoupon?.categoryIds?.length ? cart.reduce((s,i)=>appliedCoupon.categoryIds.some(c=>normalizeCategory(c)===normalizeCategory(i.product.category))?s+Number(i.product.price||0)*i.quantity:s,0):cartTotal,[cart,cartTotal,appliedCoupon]);
   const discount = appliedCoupon && appliedCoupon.type !== 'shipping' ? appliedCoupon.type === 'percent' ? Math.min(eligibleCouponSubtotal, Math.round(eligibleCouponSubtotal * appliedCoupon.value / 100)) : Math.min(eligibleCouponSubtotal, appliedCoupon.value) : 0;
   const shippingDiscount = appliedCoupon?.type === 'shipping' ? appliedCoupon.shippingDiscountType === 'percent' ? Math.min(shipping, Math.round(shipping * appliedCoupon.value / 100)) : appliedCoupon.shippingDiscountType === 'fixed' ? Math.min(shipping, appliedCoupon.value) : (appliedCoupon.shippingScope !== 'carrier' || String(appliedCoupon.shippingCarrier || '').toUpperCase() === String(carrier).toUpperCase() ? shipping : 0) : 0;
-  const codFee = paymentMethod==='cod_after_shipping' ? Math.max(0,Number((getCarrierConfig(carrier) as any).codFee || 0)) : 0;
+  const selectedCarrierConfig: any = getCarrierConfig(carrier);
+  const codFee = paymentMethod==='cod_after_shipping' ? Math.max(0,Number((method === 'address' ? selectedCarrierConfig.codFeeAddress : selectedCarrierConfig.codFeePickup) ?? selectedCarrierConfig.codFee ?? 0)) : 0;
   const total = Math.max(0, cartTotal - discount + shipping - shippingDiscount + codFee);
   const loadRates = async () => { setRatesLoading(false); setRatesError(''); setZaslatRates({}); };
   useEffect(()=>{ loadRates(); },[destination,cart.length,cart.map(i=>`${i.product.id}:${i.quantity}`).join('|')]);
