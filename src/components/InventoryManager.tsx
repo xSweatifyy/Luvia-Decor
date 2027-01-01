@@ -71,7 +71,7 @@ export const InventoryManager: React.FC = () => {
     setReportLoading(true);
     try{
       const authQuery='&adminUser='+encodeURIComponent(JSON.stringify(adminUser||{}));
-      const [c,s,a]=await Promise.all([fetch('/api/inventory?action=closures'+authQuery,{cache:'no-store'}),fetch('/api/inventory?action=sessions'+authQuery,{cache:'no-store'}),fetch('/api/inventory?action=alerts'+authQuery,{cache:'no-store'})]);
+      const [c,s,a]=await Promise.all([fetch('/api/products?action=closures'+authQuery,{cache:'no-store'}),fetch('/api/products?action=sessions'+authQuery,{cache:'no-store'}),fetch('/api/products?action=alerts'+authQuery,{cache:'no-store'})]);
       const [cd,sd,ad]=await Promise.all([c.json(),s.json(),a.json()]);
       if(!c.ok)throw new Error(cd.error||'Uzávěrky se nepodařilo načíst.');
       if(!s.ok)throw new Error(sd.error||'Inventury se nepodařilo načíst.');
@@ -125,7 +125,7 @@ export const InventoryManager: React.FC = () => {
   const createClosure=async()=>{
     if(!canEdit||working)return;setWorking(true);
     try{
-      const response=await fetch('/api/inventory?action=close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,title:'Uzávěrka skladu'})});
+      const response=await fetch('/api/products?action=close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,title:'Uzávěrka skladu'})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Uzávěrku se nepodařilo vytvořit.');
       addToast('success','Uzávěrka vytvořena','Stav skladu byl bezpečně uložen do historie.');
       await loadReports();window.setTimeout(()=>window.print(),150);
@@ -137,7 +137,7 @@ export const InventoryManager: React.FC = () => {
     if(session?.status==='open'){addToast('info','Inventura již probíhá','Nejdříve dokončete nebo pokračujte v otevřené inventuře.');return;}
     setWorking(true);
     try{
-      const response=await fetch('/api/inventory?action=start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,title:'Inventura skladu'})});
+      const response=await fetch('/api/products?action=start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,title:'Inventura skladu'})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Inventuru se nepodařilo zahájit.');
       const next={...data,status:'open'} as InventorySession;setSession(next);setCountDrafts({});
       addToast('success','Inventura zahájena',next.items.length+' položek čeká na fyzické spočítání.');
@@ -152,7 +152,7 @@ export const InventoryManager: React.FC = () => {
     if(raw.trim()===''||!Number.isInteger(value)||value<0){addToast('error','Neplatný počet','Zadejte nezáporný celý počet kusů.');return;}
     setSaving(item.productId);
     try{
-      const response=await fetch('/api/inventory?action=count',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,sessionId:session.id,productId:item.productId,actualQuantity:value})});
+      const response=await fetch('/api/products?action=count',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,sessionId:session.id,productId:item.productId,actualQuantity:value})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Počet se nepodařilo uložit.');
       setSession(prev=>prev?({...prev,items:prev.items.map(x=>x.productId===item.productId?{...x,...data.item}:x)}):prev);
       addToast('success','Počet uložen',item.title+': '+value+' ks.');
@@ -166,7 +166,7 @@ export const InventoryManager: React.FC = () => {
     if(!window.confirm('Opravdu uzavřít inventuru a propsat skutečné počty do skladu? Tato akce vytvoří skladové pohyby.'))return;
     setWorking(true);
     try{
-      const response=await fetch('/api/inventory?action=finalize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,sessionId:session.id})});
+      const response=await fetch('/api/products?action=finalize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,sessionId:session.id})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Inventuru se nepodařilo uzavřít.');
       setProducts(prev=>prev.map(product=>{const counted=session.items.find(item=>item.productId===product.id);if(!counted)return product;const variance=Number(counted.actualQuantity)-Number(counted.systemQuantity??0);const next=Number(product.stockQuantity??0)+variance;return {...product,stockQuantity:next,inStock:next>0};}));
       setSession(null);setCountDrafts({});
@@ -178,7 +178,7 @@ export const InventoryManager: React.FC = () => {
 
   const acknowledgeAlert=async(alertId:string)=>{
     try{
-      const response=await fetch('/api/inventory?action=acknowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,alertId})});
+      const response=await fetch('/api/products?action=acknowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,alertId})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Upozornění se nepodařilo potvrdit.');
       setAlerts(prev=>prev.map(a=>a.id===alertId?{...a,acknowledged_at:new Date().toISOString(),acknowledged_by:adminUser?.email}:a));
     }catch(error:any){addToast('error','Upozornění skladu',error?.message||'Operace selhala.');}
