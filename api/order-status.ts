@@ -124,6 +124,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const action = String(req.query?.action || '').trim();
     const orderId = String(req.body?.orderId || '').trim();
     const status = String(req.body?.status || '').trim();
+    await sql`CREATE TABLE IF NOT EXISTS inventory_movements (id BIGSERIAL PRIMARY KEY,product_id TEXT NOT NULL,sku TEXT,product_title TEXT,quantity_delta NUMERIC NOT NULL,quantity_before NUMERIC NOT NULL,quantity_after NUMERIC NOT NULL,reason TEXT NOT NULL,source TEXT NOT NULL DEFAULT 'manual',reference_id TEXT,created_by TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_reference_unique ON inventory_movements(source,reference_id,product_id) WHERE reference_id IS NOT NULL`;
     if (!orderId) return res.status(400).json({ success: false, error: 'Chybí ID objednávky.' });
     await sql`CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
     const rows = await sql`SELECT data FROM orders WHERE id = ${orderId} LIMIT 1`;
