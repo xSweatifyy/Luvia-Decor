@@ -58,11 +58,19 @@ export const InventoryManager: React.FC = () => {
     finally { setSaving(null); }
   };
 
-  const adjust = (product:Product,delta:number) => {
-    const current = Number.isFinite(Number(product.stockQuantity)) ? Number(product.stockQuantity) : 0;
-    const next = current + delta;
-    if(next<0) return;
-    void saveQuantity(product,next);
+  const adjust = async (product:Product,delta:number) => {
+    if(!canEdit||saving===product.id)return;
+    setSaving(product.id);
+    try {
+      const response=await fetch('/api/products?action=stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productId:product.id,delta,product,reason:delta>0?'Ruční příjem zboží':'Ruční výdej zboží',source:'manual',adminUser})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||'Skladový pohyb se nepodařilo uložit.');
+      await updateProductItem(product.id,{stockQuantity:Number(result.stockQuantity),inStock:Number(result.stockQuantity)>0});
+      setDrafts(prev=>({...prev,[product.id]:String(result.stockQuantity)}));
+      addToast('success',delta>0?'Příjem zboží uložen':'Výdej zboží uložen',`${product.title}: ${result.stockQuantity} ks.`);
+      void loadHistory();
+    } catch(error:any) { addToast('error','Skladový pohyb se nepodařilo uložit',error?.message||'Zkuste to znovu.'); }
+    finally { setSaving(null); }
   };
 
   return <section className="mx-auto max-w-6xl space-y-5">
@@ -78,6 +86,7 @@ export const InventoryManager: React.FC = () => {
         <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a7b6e]"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Hledat produkt, SKU nebo ID…" className="w-full rounded-xl border border-[#d9cbbd] py-2.5 pl-9 pr-3 text-sm"/></div>
         <select value={filter} onChange={e=>setFilter(e.target.value as any)} className="rounded-xl border border-[#d9cbbd] bg-white px-3 py-2.5 text-sm"><option value="all">Všechny položky</option><option value="tracked">Sklad evidován</option><option value="untracked">Sklad není nastaven</option><option value="low">Nízký stav (1–5)</option><option value="empty">Vyprodáno</option></select>
       </div>
+      {canEdit&&<label className="block text-xs font-semibold text-[#67594e]">Důvod ručního nastavení počtu kusů<input value={reason} onChange={e=>setReason(e.target.value)} className="mt-1 w-full rounded-xl border border-[#d9cbbd] px-3 py-2 text-sm" maxLength={240}/></label>}
       {!canEdit&&<p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Účet má pouze oprávnění pro čtení. Sklad lze upravovat s rolí Majitel nebo editor.</p>}
       <div className="max-h-[720px] space-y-2 overflow-y-auto pr-1">
         {filtered.map(product=>{
