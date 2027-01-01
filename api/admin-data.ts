@@ -20,7 +20,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
    if(!item||typeof item!=='object'||Array.isArray(item))return send(res,400,{error:'Chybí ukládaný záznam.'});
    const itemId=String(item.id||item.email||'').trim();
    if(!itemId)return send(res,400,{error:'Záznam nemá ID.'});
-   await sql`INSERT INTO admin_data(collection,id,data) VALUES(${collection},${itemId},${JSON.stringify({...item,id:itemId})}::jsonb) ON CONFLICT(collection,id) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()`;
+   if(String(req.query.ifMissing||'')==='true')await sql`INSERT INTO admin_data(collection,id,data) VALUES(${collection},${itemId},${JSON.stringify({...item,id:itemId})}::jsonb) ON CONFLICT(collection,id) DO NOTHING`;else await sql`INSERT INTO admin_data(collection,id,data) VALUES(${collection},${itemId},${JSON.stringify({...item,id:itemId})}::jsonb) ON CONFLICT(collection,id) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()`;
    return send(res,200,{...item,id:itemId});
   }
   if(req.method==='DELETE'){
