@@ -21,7 +21,7 @@ const fixedShipping = (carrier: string, method: string, country: string, items: 
   if (shippingConfig?.carriers?.[carrier]?.enabled === false) return null;
   // A carrier missing from the saved admin config uses its default rates instead of being rejected.
   if (carrier === 'PPL' && !isPplAllowed(items)) return null;
-  if (carrier === 'PENGUINBOX') { if (configuredKeys.length && !configuredKeys.includes('PENGUINBOX')) return null; const amount = shippingConfig?.carriers?.PENGUINBOX?.box; return method === 'box' ? (configuredKeys.includes('PENGUINBOX') && amount != null ? Math.max(0, Number(amount)) : 59) : null; }
+  if (carrier === 'PENGUINBOX') { const carrierConfig = shippingConfig?.carriers?.PENGUINBOX; if (configuredKeys.length && !configuredKeys.includes('PENGUINBOX')) return null; if (method !== 'box' || carrierConfig?.boxEnabled === false) return null; const amount = carrierConfig?.box; return configuredKeys.includes('PENGUINBOX') && amount != null ? Math.max(0, Number(amount)) : 59; }
   if (carrier === 'ZASILKOVNA' && method === 'address') { const weight = items.reduce((sum:number, item:any) => sum + Math.max(0, Number(item.weight || 0)) * Math.max(1, Math.floor(Number(item.quantity) || 1)), 0); if (weight > 5) return null; }
   if (configuredKeys.includes(carrier)) {
     const carrierConfig = shippingConfig.carriers?.[carrier];
