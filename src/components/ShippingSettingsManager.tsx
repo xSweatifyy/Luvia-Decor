@@ -254,7 +254,7 @@ export const ShippingSettingsManager: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                   <label className="text-xs font-semibold text-[#5C5046]">
                     Na adresu
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
@@ -270,7 +270,7 @@ export const ShippingSettingsManager: React.FC = () => {
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
                     {input(carrier.box, n => updateCarrier(name, { box: n }))}
                   </label>
-                  <label className="text-xs font-semibold text-[#5C5046]">Poplatek za dobírku<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>{input(Number((carrier as any).codFee || 0), n => updateCarrier(name, { codFee: n } as any))}
+                  <label className="text-xs font-semibold text-[#5C5046]">Poplatek za dobírku<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>{input(Number((carrier as any).codFee || 0), n => updateCarrier(name, { codFee: n } as any))}</label>
                 </div>
               </div>
             ))}
