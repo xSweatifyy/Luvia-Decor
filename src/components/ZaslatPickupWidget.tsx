@@ -4,7 +4,7 @@ declare global { interface Window { zslt?: { openMap: (options: any) => Promise<
 
 type Props = { carrier: string; country: 'cz' | 'sk'; onSelect: (point: any) => void };
 
-const mapCarrier: Record<string,string> = { DPD:'dpd', GLS:'gls', PPL:'ppl', ZASILKOVNA:'zasilkovna', BALIKOVNA:'balikovna' };
+const mapCarrier: Record<string,string> = { DPD:'dpd', GLS:'gls', PPL:'ppl', ZASILKOVNA:'zasilkovna', PACKETA_SK:'zasilkovna', BALIKOVNA:'balikovna' };
 
 export const ZaslatPickupWidget: React.FC<Props> = ({ carrier, country, onSelect }) => {
   const [ready, setReady] = useState(Boolean(window.zslt));
