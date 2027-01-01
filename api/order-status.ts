@@ -208,7 +208,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       catch (zaslatError: any) { order.zaslat = { createdAt: new Date().toISOString(), error: zaslatError?.message || 'Vytvoření zásilky přes Zaslat selhalo.' }; console.error('Zaslat shipment creation error:', zaslatError); }
     }
     // Update JSONB fields directly in Postgres to avoid driver/serialization edge cases.
+
     const updatedRows = await sql`UPDATE orders SET data = ${JSON.stringify(order)}::jsonb WHERE id = ${orderId} RETURNING data`;
+
+    if (status === 'zaplaceno') {
+      // Marking an order as paid automatically records its received payment once.
+      // Cash-on-delivery orders record only the advance shipping payment here.
+      await sql`CREATE TABLE IF NOT EXISTS cashbook_entries (id TEXT PRIMARY KEY,direction TEXT NOT NULL CHECK(direction IN ('income','expense')),amount NUMERIC NOT NULL CHECK(amount>0),payment_method TEXT NOT NULL,description TEXT NOT NULL,reference TEXT,created_by TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+      const paidAmount = Number(order.paymentMethod === 'cod_after_shipping'
+        ? order.shippingPaidInAdvance ?? (Number(order.shipping || 0) + Number(order.codFee || 0))
+        : order.totalPrice || 0);
+      if (Number.isFinite(paidAmount) && paidAmount > 0) {
+        const paymentId = `cash-order-${orderId}`;
+        await sql`INSERT INTO cashbook_entries(id,direction,amount,payment_method,description,reference,created_by)
+          VALUES(${paymentId},'income',${Math.round(paidAmount*100)/100},'bank_transfer',${'Uhrazená objednávka '+String(order.orderNumber||orderId)},${String(order.orderNumber||orderId)},'system')
+          ON CONFLICT(id) DO NOTHING`;
+      }
+    }
     if (!updatedRows.length) return res.status(404).json({ success: false, error: 'Objednávka při ukládání zmizela z databáze.' });
     const savedData = typeof updatedRows[0].data === 'string' ? JSON.parse(updatedRows[0].data) : updatedRows[0].data;
     return res.status(200).json({ success: true, order: { ...savedData, id: orderId } });
