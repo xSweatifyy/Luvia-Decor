@@ -11,7 +11,9 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { addToCart, setQuickViewProduct, categories } = useApp();
-  const canOrder = product.inStock || product.badge === 'Na objednání';
+  const stockManaged = product.stockQuantity !== undefined && product.stockQuantity !== null && Number.isFinite(Number(product.stockQuantity));
+  const available = stockManaged ? Math.max(0,Number(product.stockQuantity)) : undefined;
+  const canOrder = stockManaged ? (Number(available)>0 || product.badge === 'Na objednání') : (product.inStock || product.badge === 'Na objednání');
   const productImage = useMemo(() => {
     const legacy = product as Product & { image?: string; images?: string[] };
     const candidates = [product.imageUrl, legacy.image, ...(Array.isArray(legacy.images) ? legacy.images : []), ...(Array.isArray(product.gallery) ? product.gallery : [])];
@@ -27,7 +29,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       </div>
       <div className="p-5 flex-1 flex flex-col justify-between">
         <div>
-          <div className="flex items-center justify-between text-xs text-[#8C7355] font-medium uppercase tracking-wider mb-1.5"><span>{categories.find(category => category.id === product.category)?.name || product.category}</span>{product.inStock ? <span className="text-emerald-700 text-[11px] font-semibold flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Skladem</span> : product.badge === 'Na objednání' ? <span className="text-[#8C7355] text-[11px] font-semibold">Na objednání</span> : <span className="text-rose-700 text-[11px] font-semibold">Není skladem</span>}</div>
+          <div className="flex items-center justify-between text-xs text-[#8C7355] font-medium uppercase tracking-wider mb-1.5"><span>{categories.find(category => category.id === product.category)?.name || product.category}</span>{stockManaged && Number(available)>0 ? <span className="text-emerald-700 text-[11px] font-semibold flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Skladem {available} ks</span> : product.badge === 'Na objednání' ? <span className="text-[#8C7355] text-[11px] font-semibold">Na objednání</span> : stockManaged || !product.inStock ? <span className="text-rose-700 text-[11px] font-semibold">Vyprodáno</span> : <span className="text-emerald-700 text-[11px] font-semibold flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Skladem</span>}</div>
           <h3 onClick={() => setQuickViewProduct(product)} className="font-editorial text-lg sm:text-xl font-bold text-[#2D2723] hover:text-[#8C7355] transition line-clamp-2 cursor-pointer leading-snug">{product.title}</h3>
           <p className="text-xs text-[#7B6E63] mt-2 line-clamp-2 leading-relaxed">{product.shortDescription || product.description}</p>
         </div>
