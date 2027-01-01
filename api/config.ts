@@ -15,7 +15,8 @@ function corsHeaders() {
 async function zaslatRates(body: any) {
   const apiKey = String(process.env.ZASLAT_API_KEY || '').trim();
   if (!apiKey) throw new Error('Chybí ZASLAT_API_KEY ve Vercel Environment Variables.');
-  const country = String(body?.country || 'CZ').toUpperCase() === 'SK' ? 'SK' : 'CZ';
+  const countryValue = String(body?.country || 'CZ').toUpperCase();
+  const country = countryValue === 'SK' ? 'SK' : countryValue === 'DE' ? 'DE' : 'CZ';
   const packages = Array.isArray(body?.packages) && body.packages.length ? body.packages : [{ weight: 1, width: 30, height: 20, length: 10 }];
   const payload: any = {
     currency: 'CZK',
