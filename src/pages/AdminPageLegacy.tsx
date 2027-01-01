@@ -420,7 +420,9 @@ export const AdminPage: React.FC = () => {
       description: '',
       shortDescription: '',
       imageUrl: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
-      inStock: true,
+      inStock: false,
+      stockQuantity: 0,
+      warehouseId: 1,
       featured: false,
       badge: 'Novinka',
       dimensions: 'Průměr 45 cm',
@@ -1414,6 +1416,14 @@ export const AdminPage: React.FC = () => {
                   </div>
 
                   {/* Stock and Featured Toggles */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[#EDE5DA] bg-[#FAF8F5] p-3.5">
+                    <label className="text-xs font-semibold text-[#51463e]">Počet dostupných kusů
+                      <input type="number" min="0" step="1" value={editingProduct.stockQuantity ?? 0} onChange={(e) => { const quantity=Math.max(0,Math.floor(Number(e.target.value)||0)); setEditingProduct({ ...editingProduct, stockQuantity: quantity, inStock: quantity>0 }); }} className="mt-1 w-full rounded-lg border border-[#E3DACF] bg-white px-3 py-2 text-sm" />
+                    </label>
+                    <label className="text-xs font-semibold text-[#51463e]">ID skladu TRELL
+                      <input type="number" min="1" step="1" value={editingProduct.warehouseId ?? 1} onChange={(e) => setEditingProduct({ ...editingProduct, warehouseId: Math.max(1,Math.floor(Number(e.target.value)||1)) })} className="mt-1 w-full rounded-lg border border-[#E3DACF] bg-white px-3 py-2 text-sm" />
+                    </label>
+                  </div>
                   <div className="flex flex-wrap items-center gap-6 pt-2 bg-[#FAF8F5] p-3.5 rounded-xl border border-[#EDE5DA]">
                     <label className="flex items-center gap-2 cursor-pointer font-semibold">
                       <input
