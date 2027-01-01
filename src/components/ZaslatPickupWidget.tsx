@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 declare global { interface Window { zslt?: { openMap: (options: any) => Promise<any> } } }
 
-type Props = { carrier: string; country: 'cz' | 'sk'; onSelect: (point: any) => void };
+type Props = { carrier: string; country: 'cz' | 'sk' | 'de'; onSelect: (point: any) => void };
 
 const mapCarrier: Record<string,string> = { DPD:'dpd', GLS:'gls', PPL:'ppl', ZASILKOVNA:'zasilkovna', PACKETA_SK:'zasilkovna', BALIKOVNA:'balikovna' };
 
