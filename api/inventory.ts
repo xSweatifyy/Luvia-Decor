@@ -3,6 +3,7 @@ import { neon } from '@neondatabase/serverless';
 
 const sql = neon(process.env.DATABASE_URL || '');
 const allowed = (user:any) => Boolean(user && ['admin','editor'].includes(String(user.role)) && String(user.email || '').trim());
+const canRead = (user:any) => Boolean(user && ['admin','editor','read_only'].includes(String(user.role)) && String(user.email || '').trim());
 function queryAdmin(req:VercelRequest) { try { const raw=typeof req.query.adminUser==='string'?req.query.adminUser:''; return raw?JSON.parse(raw):null; } catch { return null; } }
 const cors = (res:VercelResponse) => {
   res.setHeader('Access-Control-Allow-Origin','*');
@@ -37,7 +38,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse) {
   try {
     await ensureTables();
     const action=String(req.query.action||'');
-    if(req.method==='GET' && ['closures','sessions','alerts','report'].includes(action) && !allowed(queryAdmin(req))) return res.status(403).json({error:'Přístup ke skladovým protokolům vyžaduje přihlášení.'});
+    if(req.method==='GET' && ['closures','sessions','alerts','report'].includes(action) && !canRead(queryAdmin(req))) return res.status(403).json({error:'Přístup ke skladovým protokolům vyžaduje přihlášení.'});
     if(req.method==='GET' && action==='closures') {
       const rows=await sql`SELECT id,created_at,created_by,data FROM inventory_closures ORDER BY created_at DESC LIMIT 50`;
       return res.status(200).json(rows.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,summary:r.data?.summary||{},title:r.data?.title||'Uzávěrka skladu'})));
