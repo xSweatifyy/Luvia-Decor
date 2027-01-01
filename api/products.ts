@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { inventoryHandler } from '../server/inventory-handler';
 
 const sql = neon(process.env.DATABASE_URL || '');
 
@@ -112,6 +113,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   try {
+    const inventoryActions = new Set(['closures','sessions','alerts','report','acknowledge','close','start','count','finalize','cashbook-report','cashbook-closures','cashbook-entry','cashbook-settings','cashbook-close']);
+    if (inventoryActions.has(String(req.query.action || ''))) return await inventoryHandler(req,res);
     await sql`
       CREATE TABLE IF NOT EXISTS products (
         id TEXT PRIMARY KEY,
