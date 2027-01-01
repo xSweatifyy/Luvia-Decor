@@ -7,6 +7,7 @@ export type ShippingCarrierConfig = {
   address: number;
   pickup_point: number;
   box: number;
+  codFee?: number;
 };
 
 export type ShippingConfig = {
@@ -46,6 +47,7 @@ const normalize = (value: unknown): ShippingConfig => {
       address: Math.max(0, Number(c?.address ?? 0)),
       pickup_point: Math.max(0, Number(c?.pickup_point ?? 0)),
       box: Math.max(0, Number(c?.box ?? c?.pickup_point ?? 0)),
+      codFee: Math.max(0, Number((c as any)?.codFee ?? 0)),
     };
   });
 
