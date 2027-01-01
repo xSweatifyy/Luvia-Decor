@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Package, Search, Plus, Minus, Save, History, RefreshCw, AlertTriangle, Printer, ClipboardCheck, LockKeyhole, FileDown, CheckCircle2, XCircle } from 'lucide-react';
+import { Package, Search, Plus, Minus, Save, History, RefreshCw, AlertTriangle, ClipboardCheck, LockKeyhole, FileDown, CheckCircle2, XCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Product } from '../types';
 import { downloadElementPdf } from '../utils/downloadElementPdf';
