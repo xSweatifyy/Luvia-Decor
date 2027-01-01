@@ -10,6 +10,10 @@ export type ShippingCarrierConfig = {
   codFee?: number;
   codFeeAddress?: number;
   codFeePickup?: number;
+  codEnabled?: boolean;
+  addressEnabled?: boolean;
+  pickupEnabled?: boolean;
+  boxEnabled?: boolean;
 };
 
 export type ShippingConfig = {
@@ -53,12 +57,16 @@ const normalize = (value: unknown): ShippingConfig => {
       codFee: Math.max(0, Number((c as any)?.codFee ?? 0)),
       codFeeAddress: Math.max(0, Number((c as any)?.codFeeAddress ?? (c as any)?.codFee ?? 0)),
       codFeePickup: Math.max(0, Number((c as any)?.codFeePickup ?? (c as any)?.codFee ?? 0)),
+      codEnabled: (c as any)?.codEnabled !== false,
+      addressEnabled: (c as any)?.addressEnabled !== false,
+      pickupEnabled: (c as any)?.pickupEnabled !== false,
+      boxEnabled: (c as any)?.boxEnabled !== false,
     };
   });
 
   const pp = source?.personalPickup;
   const skRaw: any = (source as any)?.skCarriers || { PACKETA_SK: { enabled: true, address: 179, pickup_point: 99, box: 99, codFee: 2 } };
-  const skCarriers = Object.fromEntries(Object.entries(skRaw).map(([name, value]: [string, any]) => [name, { enabled: value?.enabled !== false, address: Math.max(0, Number(value?.address ?? 0)), pickup_point: Math.max(0, Number(value?.pickup_point ?? 0)), box: Math.max(0, Number(value?.box ?? value?.pickup_point ?? 0)), codFee: Math.max(0, Number(value?.codFee ?? 0)), codFeeAddress: Math.max(0, Number(value?.codFeeAddress ?? value?.codFee ?? 0)), codFeePickup: Math.max(0, Number(value?.codFeePickup ?? value?.codFee ?? 0)) }]));
+  const skCarriers = Object.fromEntries(Object.entries(skRaw).map(([name, value]: [string, any]) => [name, { enabled: value?.enabled !== false, address: Math.max(0, Number(value?.address ?? 0)), pickup_point: Math.max(0, Number(value?.pickup_point ?? 0)), box: Math.max(0, Number(value?.box ?? value?.pickup_point ?? 0)), codFee: Math.max(0, Number(value?.codFee ?? 0)), codFeeAddress: Math.max(0, Number(value?.codFeeAddress ?? value?.codFee ?? 0)), codFeePickup: Math.max(0, Number(value?.codFeePickup ?? value?.codFee ?? 0)), codEnabled: value?.codEnabled !== false, addressEnabled: value?.addressEnabled !== false, pickupEnabled: value?.pickupEnabled !== false, boxEnabled: value?.boxEnabled !== false }])));
   return {
     initialized: true,
     carriers,
