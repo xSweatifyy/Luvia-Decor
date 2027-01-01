@@ -116,7 +116,7 @@ export const InventoryManager: React.FC = () => {
     if(value!==undefined&&(!Number.isFinite(value)||value<0)){addToast('error','Neplatná nákupní cena','Zadejte nezápornou cenu nebo pole ponechte prázdné.');return;}
     setSaving(product.id);
     try{
-      await updateProductItem(product.id,{purchasePrice:value} as any);
+      await updateProductItem(product.id,{purchasePrice:value??null} as any);
       setPurchaseDrafts(prev=>({...prev,[product.id]:value===undefined?'':String(value)}));
       addToast('success','Nákupní cena uložena',product.title); 
     }catch(error:any){addToast('error','Nákupní cenu se nepodařilo uložit',error?.message||'Zkuste to znovu.');}
