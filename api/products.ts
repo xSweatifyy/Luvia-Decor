@@ -100,6 +100,7 @@ async function ensureInventoryTables() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
   await sql`CREATE INDEX IF NOT EXISTS inventory_movements_product_created_idx ON inventory_movements(product_id, created_at DESC)`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_reference_unique ON inventory_movements(source,reference_id,product_id) WHERE reference_id IS NOT NULL`;
 }
 
 function isInventoryAdmin(user: any) {
@@ -212,6 +213,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ORDER BY updated_at DESC
         LIMIT 1
       `;
+      const existingById = await sql`SELECT data FROM products WHERE id=${product.id} LIMIT 1`;
+      if (existingById.length) {
+        if (existingById[0].data?.stockQuantity !== undefined && existingById[0].data?.stockQuantity !== null) product.stockQuantity = existingById[0].data.stockQuantity;
+        if (existingById[0].data?.warehouseId !== undefined) product.warehouseId = existingById[0].data.warehouseId;
+      }
       if (existing.length && !req.body?.id) {
         const existingProduct = normalizeProduct(existing[0].data);
         product.id = existing[0].id;
