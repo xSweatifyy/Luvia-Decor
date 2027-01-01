@@ -9,14 +9,14 @@ type Shipping = { enabled?: boolean; address?: number; pickup_point?: number; bo
 const ZASLAT_LABELS: Record<string,string> = { PPL:'PPL', DPD:'DPD', GLS:'GLS', WEDO:'One by Allegro', BALIKOVNA:'Balíkovna', ZASILKOVNA:'Zásilkovna', UPS:'UPS Standard', DHL_DE:'DHL (Německo)', PACKETA_SK:'Zásilkovna / Packeta SK', PENGUINBOX:'Penguin Box' };
 const FIXED_SHIPPING: Record<string,{pickup:number;address?:number}> = { BALIKOVNA:{pickup:64,address:75}, DPD:{pickup:0}, GLS:{pickup:68}, WEDO:{pickup:75}, PPL:{pickup:78}, ZASILKOVNA:{pickup:100}, PACKETA_SK:{pickup:99,address:179}, PENGUINBOX:{pickup:59}, UPS:{pickup:0,address:356} };
 const DEFAULT = { carriers: {} as Record<string,Shipping>, personalPickup: { enabled: true, price: 0, label: 'Osobní odběr – Kroměříž' } };
-const DOMESTIC_ACCOUNT = '963625003/5500';
-const INTERNATIONAL_IBAN = 'CZ96 5500 0000 0009 6362 5003';
+const DOMESTIC_ACCOUNT = '5116553005/5500';
+const INTERNATIONAL_IBAN = 'CZ92 5500 0000 0051 1655 3005';
 const PAYMENT_SWIFT = 'RZBCCZPP';
 const input = 'w-full rounded-2xl border border-[#E5DCD2] bg-[#FCFAF7] px-4 py-3.5 text-sm text-[#302923] outline-none focus:border-[#9A7B58] focus:bg-white focus:ring-4 focus:ring-[#9A7B58]/10 placeholder:text-[#A79C91]';
 const option = (active: boolean) => `relative rounded-2xl border p-4 text-left transition ${active ? 'border-[#9A7B58] bg-[#FBF6EF] shadow-sm' : 'border-[#E8E0D8] bg-white hover:border-[#C8B39B]'}`;
 const normalizeCategory = (value: unknown) => String(value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const vsOf = (o: any) => String(o?.orderNumber || o?.id || '').replace(/\D/g, '');
-const qrOf = (o: any) => { const params = new URLSearchParams({ accountNumber: '963625003', bankCode: '5500', amount: Number(o?.totalPrice || 0).toFixed(2), currency: 'CZK', vs: String(vsOf(o) || '').replace(/\D/g, ''), message: String(o?.orderNumber || o?.id || '').trim() }); return `https://api.paylibo.com/paylibo/generator/czech/image?${params.toString()}`; };
+const qrOf = (o: any) => { const params = new URLSearchParams({ accountNumber: '5116553005', bankCode: '5500', amount: Number(o?.totalPrice || 0).toFixed(2), currency: 'CZK', vs: String(vsOf(o) || '').replace(/\D/g, ''), message: String(o?.orderNumber || o?.id || '').trim() }); return `https://api.paylibo.com/paylibo/generator/czech/image?${params.toString()}`; };
 const qrInternationalOf = (o: any) => { const n = String(o?.orderNumber || o?.id || ''); const p = `SPD*1.0*ACC:${INTERNATIONAL_IBAN}*AM:${Number(o?.totalPrice || 0).toFixed(2)}*CC:CZK*X-VS:${vsOf(o)}*X-MSG:${n}`; return `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(p)}`; };
 const normalizePhone = (value: string) => value.replace(/[\s()-]/g, '');
 const validInternationalPhone = (value: string) => /^\+[1-9]\d{7,14}$/.test(normalizePhone(value));
