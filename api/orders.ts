@@ -130,7 +130,7 @@ async function restoreOrderStock(orderId: string) {
   `;
 }
 
-async function getShippingConfig() {
+async function getShippingConfig(): Promise<any> {
   try {
     await sql`CREATE TABLE IF NOT EXISTS app_state (id INT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
     const rows = await sql`SELECT data FROM app_state WHERE id = 1 LIMIT 1`;
