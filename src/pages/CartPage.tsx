@@ -23,7 +23,7 @@ const DEFAULT_SHIPPING = {
 
 type DeliveryMethod = 'address' | 'pickup_point' | 'box' | 'personal_pickup';
 
-const BANK_ACCOUNT = '963625011';
+const BANK_ACCOUNT = '5116553005';
 const BANK_CODE = '5500';
 const getVariableSymbol = (order: any) => String(order?.orderNumber || order?.id || '').replace(/\D/g, '');
 const paymentQrUrl = (order: any, size = 300) => {
