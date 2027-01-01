@@ -12,6 +12,9 @@ on:
       - 'src/components/AdminAppInstall.tsx'
       - 'src/components/InventoryManager.tsx'
       - 'src/components/CashbookManager.tsx'
+      - 'src/services/**'
+      - 'src/context/AppContext.tsx'
+      - 'api/**'
       - '.github/workflows/build-admin-apps.yml'
 
 permissions:
