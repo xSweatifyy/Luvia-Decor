@@ -232,6 +232,7 @@ export const InventoryManager: React.FC = () => {
         })}
         {!filtered.length&&<tr><td colSpan={7} className="py-8 text-center text-[#817367]">Žádné produkty neodpovídají filtru.</td></tr>}
       </tbody></table></div>
+      <div className="print-only hidden"><h2 className="mb-3 text-xl font-bold">Kompletní sklad – všechny produkty</h2><table className="w-full text-left text-xs"><thead><tr><th>Produkt</th><th>SKU</th><th>Sklad</th><th>Nákupní cena / ks</th><th>Prodejní cena / ks</th><th>Nákupní hodnota</th><th>Prodejní hodnota</th></tr></thead><tbody>{products.map(product=>{const qty=stockValue(product);const buy=purchaseValue(product);const sale=Number.isFinite(Number(product.price))?Number(product.price):null;return <tr key={product.id}><td>{product.title}</td><td>{product.sku||'—'}</td><td>{qty===null?'Neevidováno':qty+' ks'}</td><td>{money(buy)}</td><td>{money(sale)}</td><td>{qty!==null&&buy!==null?money(qty*buy):'—'}</td><td>{qty!==null&&sale!==null?money(qty*sale):'—'}</td></tr>;})}</tbody></table><p>Celkem kusů: {summary.totalQuantity} · Nákupní hodnota: {money(summary.purchaseValue)} · Prodejní hodnota: {money(summary.saleValue)}</p></div>
       <p className="text-[11px] text-[#817367]">Hodnoty jsou počítány z evidovaného množství. U neevidovaných kusů se hodnota do součtů nezapočítává. Prodejní hodnota používá aktuální cenu produktu.</p>
     </div>
 
