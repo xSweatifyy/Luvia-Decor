@@ -211,6 +211,7 @@ ${items.map(product => `    <item>
           ...(includePrices ? { price: item.price } : {}),
         };
         try {
+          if(includeStock){(updates as any).stockReason='Import TRELL';(updates as any).stockSource='trell_import';}
           await updateProductItem(match.id, updates);
           updated++;
         } catch (e: any) {
@@ -295,7 +296,7 @@ ${items.map(product => `    <item>
       </div>
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-5">
         <div className="flex items-center gap-2 text-[#2D2723]"><Upload className="h-5 w-5" /><h3 className="font-bold">Import TRELL → Luvia Decor</h3></div>
-        <p className="mt-2 text-sm text-[#75685d]">Nahrajte skladové karty z TRELLu ve formátu XML nebo CSV. Import zachovává kódy jako text, kontroluje duplicity a předvyplní pouze přesné shody SKU.</p>
+        <p className="mt-2 text-sm text-[#75685d]">Nahrajte skladové karty z TRELLu ve formátu XML nebo CSV. Po potvrzení se skladové počty ihned propíší do e-shopu i skladové evidence. Import zachovává kódy jako text, kontroluje duplicity a předvyplní pouze přesné shody SKU.</p>
         <label className="mt-4 block text-sm font-semibold text-[#51463e]">Soubor TRELL XML nebo CSV
           <input type="file" accept=".xml,.csv,text/xml,application/xml,text/csv" onChange={event => void loadImportFile(event.target.files?.[0])} className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#f0e9e1] file:px-3 file:py-2 file:font-semibold" />
         </label>
