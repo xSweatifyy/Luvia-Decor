@@ -121,7 +121,7 @@ export const ShippingSettingsManager: React.FC = () => {
   };
 
   const updateSkCarrier = (name: string, patch: any) => updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { ...(prev.skCarriers || {})[name], ...patch } } }));
-  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.skCarriers?.[name]) return; updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0 } } })); setNewSkCarrier(''); };
+  const addSkCarrier = () => { const name = newSkCarrier.trim().toUpperCase().replace(/\\s+/g, '_'); if (!name || shipping.skCarriers?.[name]) return; updateShipping(prev => ({ ...prev, skCarriers: { ...(prev.skCarriers || {}), [name]: { enabled: true, address: 0, pickup_point: 0, box: 0, codFee: 0, codEnabled: true, addressEnabled: true, pickupEnabled: true, boxEnabled: true } } })); setNewSkCarrier(''); };
   const removeSkCarrier = (name: string) => updateShipping(prev => { const map = { ...(prev.skCarriers || {}) }; delete map[name]; return { ...prev, skCarriers: map }; });
 
   const removeCarrier = (name: string) => {
@@ -269,21 +269,21 @@ export const ShippingSettingsManager: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                   <label className="text-xs font-semibold text-[#5C5046]">
-                    Na adresu
+                    <span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).addressEnabled !== false} onChange={e => updateCarrier(name, { addressEnabled: e.target.checked } as any)}/> Aktivní</span> Na adresu
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
                     {input(carrier.address, n => updateCarrier(name, { address: n }))}
                   </label>
                   <label className="text-xs font-semibold text-[#5C5046]">
-                    Výdejní místo
+                    <span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).pickupEnabled !== false} onChange={e => updateCarrier(name, { pickupEnabled: e.target.checked } as any)}/> Aktivní</span> Výdejní místo
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
                     {input(carrier.pickup_point, n => updateCarrier(name, { pickup_point: n }))}
                   </label>
                   <label className="text-xs font-semibold text-[#5C5046]">
-                    Box
+                    <span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).boxEnabled !== false} onChange={e => updateCarrier(name, { boxEnabled: e.target.checked } as any)}/> Aktivní</span> Box
                     <span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Cena v Kč</span>
                     {input(carrier.box, n => updateCarrier(name, { box: n }))}
                   </label>
-                  <label className="text-xs font-semibold text-[#5C5046]">Dobírka – výdejní místo / box<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeePickup ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeePickup: n } as any))}</label><label className="text-xs font-semibold text-[#5C5046]">Dobírka – na adresu<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeeAddress ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeeAddress: n } as any))}</label>
+                  <label className="text-xs font-semibold text-[#5C5046]"><span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).codEnabled !== false} onChange={e => updateCarrier(name, { codEnabled: e.target.checked } as any)}/> Dobírka aktivní</span> Dobírka – výdejní místo / box<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeePickup ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeePickup: n } as any))}</label><label className="text-xs font-semibold text-[#5C5046]"><span className="flex items-center gap-2"><input type="checkbox" checked={(carrier as any).codEnabled !== false} onChange={e => updateCarrier(name, { codEnabled: e.target.checked } as any)}/> Dobírka aktivní</span> Dobírka – na adresu<span className="block text-[10px] font-normal text-[#8A7D72] mb-1.5">Poplatek v Kč</span>{input(Number((carrier as any).codFeeAddress ?? (carrier as any).codFee ?? 0), n => updateCarrier(name, { codFeeAddress: n } as any))}</label>
                 </div>
               </div>
             ))}
