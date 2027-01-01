@@ -43,14 +43,18 @@ const productStock = (p: ShopProduct) => {
 };
 const productIsOutOfStock = (p: ShopProduct) => productStock(p) !== null && Number(productStock(p)) <= 0;
 
+const PAYMENT_ACCOUNT = '5116553005/5500';
+const PAYMENT_IBAN = 'CZ92 5500 0000 0051 1655 3005';
+const PAYMENT_BIC = 'RZBCCZPP';
+
 const initialInvoice = (): Invoice => ({
   id: '', number: `FV-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`, date: today(), dueDate: plusDays(14), variableSymbol: '',
   sellerName: 'Luvia Decor', sellerAddress: 'U Rejdiště 3732/15, 767 01, Kroměříž', sellerIco: '29905061', sellerDic: '', sellerWeb: 'www.luvia-decor.cz', sellerEmail: 'objednavky@luvia-decor.cz', sellerPhone: '+420 702 345 999',
-  buyerName: '', buyerAddress: '', buyerIco: '', buyerDic: '', buyerEmail: '', paymentMethod: 'Bankovní převod', bankAccount: '963625003/5500', iban: 'CZ96 5500 0000 0009 6362 5003', bic: 'RZBCCZPP', note: '', style: 'classic', items: [blankItem()], shipping: 0, discount: 0, codFee: 0,
+  buyerName: '', buyerAddress: '', buyerIco: '', buyerDic: '', buyerEmail: '', paymentMethod: 'Bankovní převod', bankAccount: PAYMENT_ACCOUNT, iban: PAYMENT_IBAN, bic: PAYMENT_BIC, note: '', style: 'classic', items: [blankItem()], shipping: 0, discount: 0, codFee: 0,
 });
 
 export const InvoiceManager: React.FC = () => {
-  const [invoices, setInvoices] = useState<Invoice[]>(() => { try { return JSON.parse(localStorage.getItem('luvia_invoices') || '[]'); } catch { return []; } });
+  const [invoices, setInvoices] = useState<Invoice[]>(() => { try { const saved = JSON.parse(localStorage.getItem('luvia_invoices') || '[]'); return Array.isArray(saved) ? saved.map((invoice: Invoice) => ({ ...invoice, bankAccount: PAYMENT_ACCOUNT, iban: PAYMENT_IBAN, bic: PAYMENT_BIC })) : []; } catch { return []; } });
   const [selected, setSelected] = useState<Invoice | null>(null);
   const [form, setForm] = useState<Invoice>(initialInvoice);
   const [products, setProducts] = useState<ShopProduct[]>([]);
@@ -79,11 +83,12 @@ export const InvoiceManager: React.FC = () => {
     setProductSearch(s => ({ ...s, [idx]: productTitle(p) }));
     setOpenProductPicker(null);
   };
-  const save = () => { const invoice = { ...form, id: form.id || crypto.randomUUID(), variableSymbol: form.variableSymbol || form.number.replace(/\D/g, '').slice(-10) }; setInvoices(prev => [invoice, ...prev.filter(x => x.id !== invoice.id)]); setForm(invoice); setSelected(invoice); };
+  const save = () => { const invoice = { ...form, bankAccount: PAYMENT_ACCOUNT, iban: PAYMENT_IBAN, bic: PAYMENT_BIC, id: form.id || crypto.randomUUID(), variableSymbol: form.variableSymbol || form.number.replace(/\D/g, '').slice(-10) }; setInvoices(prev => [invoice, ...prev.filter(x => x.id !== invoice.id)]); setForm(invoice); setSelected(invoice); };
   const remove = (id: string) => { setInvoices(prev => prev.filter(x => x.id !== id)); if (selected?.id === id) setSelected(null); };
   const newInvoice = () => { setForm(initialInvoice()); setSelected(null); setProductSearch({}); setOpenProductPicker(null); };
 
   const printInvoice = (invoice: Invoice = form) => {
+    invoice = { ...invoice, bankAccount: PAYMENT_ACCOUNT, iban: PAYMENT_IBAN, bic: PAYMENT_BIC };
     const st = styles.find(s => s.id === invoice.style) || styles[0];
     const rows = invoice.items.filter(i => i.name.trim()).map(i => `<tr><td>${esc(i.name)}</td><td>${esc(i.qty)}</td><td>${money(i.price)}</td><td>${money(i.qty * i.price)}</td></tr>`).join('');
     const contact = [invoice.sellerWeb && `Web: ${esc(invoice.sellerWeb)}`, invoice.sellerEmail && `E-mail: ${esc(invoice.sellerEmail)}`, invoice.sellerPhone && `Telefon: ${esc(invoice.sellerPhone)}`].filter(Boolean).join('<br>');
