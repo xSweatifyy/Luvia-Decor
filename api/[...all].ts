@@ -374,6 +374,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(405).json({ error: 'Metoda není podporovaná.' });
     }
 
+    // SHARED ADMIN DATA (Neon JSONB collections)
+    if (pathParts[0] === 'admin-data') {
+      await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL,id TEXT NOT NULL,data JSONB NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(collection,id))`;
+      const collectionName=String(req.query.collection||req.body?.collection||'');
+      if(!['reviews','admin_users','admin_changelog'].includes(collectionName))return res.status(400).json({error:'Nepovolená datová kolekce.'});
+      const recordId=String(req.query.id||'');
+      if(method==='GET'){
+        const rows=await sql`SELECT id,data FROM admin_data WHERE collection=${collectionName} ORDER BY created_at DESC`;
+        return res.status(200).json(rows.map((row:any)=>({...((row.data&&typeof row.data==='object')?row.data:{}),id:row.id})));
+      }
+      if(method==='POST'){
+        const item=req.body?.item;if(!item||typeof item!=='object'||Array.isArray(item))return res.status(400).json({error:'Chybí ukládaný záznam.'});
+        const itemId=String(item.id||item.email||'').trim();if(!itemId)return res.status(400).json({error:'Záznam nemá ID.'});
+        if(String(req.query.ifMissing||'')==='true')await sql`INSERT INTO admin_data(collection,id,data) VALUES(${collectionName},${itemId},${JSON.stringify({...item,id:itemId})}::jsonb) ON CONFLICT(collection,id) DO NOTHING`;
+        else await sql`INSERT INTO admin_data(collection,id,data) VALUES(${collectionName},${itemId},${JSON.stringify({...item,id:itemId})}::jsonb) ON CONFLICT(collection,id) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()`;
+        return res.status(200).json({...item,id:itemId});
+      }
+      if(method==='DELETE'){
+        if(!recordId)return res.status(400).json({error:'Chybí ID záznamu.'});
+        await sql`DELETE FROM admin_data WHERE collection=${collectionName} AND id=${recordId}`;
+        return res.status(200).json({success:true});
+      }
+      return res.status(405).json({error:'Metoda není podporovaná.'});
+    }
+
     // ADMIN AUDIT LOG
     if (pathParts[0] === 'audit') {
       const actor = auditAdmin(req);
