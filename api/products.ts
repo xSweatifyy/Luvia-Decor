@@ -84,6 +84,28 @@ async function removeDuplicateProducts() {
   }
 }
 
+async function ensureInventoryTables() {
+  await sql`CREATE TABLE IF NOT EXISTS inventory_movements (
+    id BIGSERIAL PRIMARY KEY,
+    product_id TEXT NOT NULL,
+    sku TEXT,
+    product_title TEXT,
+    quantity_delta NUMERIC NOT NULL,
+    quantity_before NUMERIC NOT NULL,
+    quantity_after NUMERIC NOT NULL,
+    reason TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'manual',
+    reference_id TEXT,
+    created_by TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS inventory_movements_product_created_idx ON inventory_movements(product_id, created_at DESC)`;
+}
+
+function isInventoryAdmin(user: any) {
+  return Boolean(user && ['admin','editor'].includes(String(user.role)) && String(user.email || '').trim());
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -97,7 +119,78 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+    await ensureInventoryTables();
     await removeDuplicateProducts();
+
+    const action = String(req.query.action || '');
+    if (action === 'sync' && req.method === 'POST') {
+      const incoming = Array.isArray(req.body?.products) ? req.body.products : [];
+      if (incoming.length > 1000) return res.status(400).json({ error: 'Synchronizace může obsahovat nejvýše 1000 produktů.' });
+      const synced: any[] = [];
+      for (const raw of incoming) {
+        const product = normalizeProduct(raw);
+        if (!product.id || !String(product.title || '').trim()) continue;
+        const existing = await sql`SELECT data FROM products WHERE id=${product.id} LIMIT 1`;
+        const merged = existing.length
+          ? { ...product, stockQuantity: existing[0].data?.stockQuantity ?? product.stockQuantity, warehouseId: existing[0].data?.warehouseId ?? product.warehouseId }
+          : product;
+        await sql`INSERT INTO products (id,data) VALUES (${product.id},${JSON.stringify(merged)}::jsonb)
+          ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()`;
+        synced.push(merged);
+      }
+      return res.status(200).json({ success: true, products: synced });
+    }
+
+    if (action === 'stock' && req.method === 'POST') {
+      const body = req.body || {};
+      if (!isInventoryAdmin(body.adminUser)) return res.status(403).json({ error: 'Úprava skladu je povolena pouze přihlášené administraci.' });
+      const productId = String(body.productId || body.product?.id || '').trim();
+      if (!productId) return res.status(400).json({ error: 'Chybí ID produktu.' });
+      if (body.product && typeof body.product === 'object') {
+        const product = normalizeProduct(body.product);
+        await sql`INSERT INTO products (id,data) VALUES (${product.id},${JSON.stringify(product)}::jsonb) ON CONFLICT(id) DO NOTHING`;
+      }
+      const hasAbsolute = body.stockQuantity !== undefined && body.stockQuantity !== null && body.stockQuantity !== '';
+      const absolute = hasAbsolute ? Number(body.stockQuantity) : 0;
+      const delta = Number(body.delta ?? 0);
+      if ((hasAbsolute && (!Number.isInteger(absolute) || absolute < 0)) || (!hasAbsolute && (!Number.isInteger(delta) || delta === 0))) return res.status(400).json({ error: 'Zadejte nezáporný celý počet kusů nebo nenulovou celočíselnou změnu.' });
+      const reason = String(body.reason || (hasAbsolute ? 'Ruční nastavení skladu' : 'Ruční skladový pohyb')).trim().slice(0,240);
+      const source = String(body.source || 'manual').slice(0,40);
+      const actor = String(body.adminUser.email || '').trim().toLowerCase();
+      const rows = await sql`
+        WITH target AS (
+          SELECT id,data,COALESCE(NULLIF(data->>'stockQuantity','')::numeric,0) AS previous
+          FROM products WHERE id=${productId} FOR UPDATE
+        ), desired AS (
+          SELECT id,data,previous,
+            ${hasAbsolute}::boolean AS absolute_mode,
+            CASE WHEN ${hasAbsolute}::boolean THEN ${absolute}::numeric ELSE previous + ${delta}::numeric END AS next
+          FROM target
+        ), updated AS (
+          UPDATE products p SET
+            data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(desired.next),true),'{inStock}',to_jsonb(desired.next>0),true),
+            updated_at=NOW()
+          FROM desired WHERE p.id=desired.id AND desired.next>=0
+          RETURNING p.id,p.data,desired.previous,desired.next
+        ), logged AS (
+          INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,reference_id,created_by)
+          SELECT updated.id,updated.data->>'sku',COALESCE(updated.data->>'title',updated.data->>'name'),updated.next-updated.previous,updated.previous,updated.next,${reason},${source},${String(body.referenceId || '') || null},${actor}
+          FROM updated WHERE updated.next<>updated.previous RETURNING id
+        )
+        SELECT updated.id,updated.data,updated.previous,updated.next,(SELECT COUNT(*) FROM logged) AS movement_count FROM updated
+      `;
+      if (!rows.length) return res.status(409).json({ error: 'Produkt neexistuje nebo by sklad klesl pod nulu.' });
+      return res.status(200).json({ success: true, product: rows[0].data, previous: Number(rows[0].previous), stockQuantity: Number(rows[0].next), movementLogged: Number(rows[0].movement_count)>0 });
+    }
+
+    if (action === 'history' && req.method === 'GET') {
+      const productId = String(req.query.productId || '').trim();
+      const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+      const rows = productId
+        ? await sql`SELECT * FROM inventory_movements WHERE product_id=${productId} ORDER BY created_at DESC LIMIT ${limit}`
+        : await sql`SELECT * FROM inventory_movements ORDER BY created_at DESC LIMIT ${limit}`;
+      return res.status(200).json(rows);
+    }
 
     if (req.method === 'GET') {
       const id = typeof req.query.id === 'string' ? req.query.id : '';
@@ -122,6 +215,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (existing.length && !req.body?.id) {
         const existingProduct = normalizeProduct(existing[0].data);
         product.id = existing[0].id;
+        if (existingProduct.stockQuantity !== undefined && existingProduct.stockQuantity !== null) product.stockQuantity = existingProduct.stockQuantity;
+        if (existingProduct.warehouseId !== undefined) product.warehouseId = existingProduct.warehouseId;
         product.images = [...new Set([...(existingProduct.images || []), ...(product.images || [])])];
         product.gallery = product.images;
         if (product.images[0]) product.imageUrl = product.images[0];
