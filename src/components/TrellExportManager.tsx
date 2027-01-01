@@ -218,7 +218,7 @@ ${items.map(product => `    <item>
           failures.push(item.code + ': ' + (e?.message || 'chyba zápisu'));
         }
       }
-      setNotice(`Import dokončen: aktualizováno ${updated} produktů; nenalezeno ${unmatched}; nejednoznačné párování ${ambiguous}; chyby zápisu ${failures.length}.`);
+      setNotice(`Import dokončen: aktualizováno ${updated} spárovaných produktů; ${unmatched} položek z TRELLu nebylo spárováno; ${ambiguous} nejednoznačných; chyby zápisu ${failures.length}. Produkty e-shopu, které v importovaném TRELL souboru nejsou, zůstaly beze změny. Nic se nemaže ani nenastavuje na nulu.`);
       if (failures.length || unmatched || ambiguous) setError('Část importu nebyla bezpečně provedena. Opravte párování nebo chyby a import zopakujte.');
       else { setImportItems([]); setImportFilename(''); setSkuMapping({}); }
     } finally {
@@ -296,7 +296,7 @@ ${items.map(product => `    <item>
       </div>
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-5">
         <div className="flex items-center gap-2 text-[#2D2723]"><Upload className="h-5 w-5" /><h3 className="font-bold">Import TRELL → Luvia Decor</h3></div>
-        <p className="mt-2 text-sm text-[#75685d]">Nahrajte skladové karty z TRELLu ve formátu XML nebo CSV. Po potvrzení se skladové počty ihned propíší do e-shopu i skladové evidence. Import zachovává kódy jako text, kontroluje duplicity a předvyplní pouze přesné shody SKU.</p>
+        <p className="mt-2 text-sm text-[#75685d]">Nahrajte skladové karty z TRELLu ve formátu XML nebo CSV. Aktualizují se pouze produkty, které v importu skutečně jsou a jsou spárované. Všechny ostatní produkty e-shopu zůstanou beze změny – nesmažou se, jejich sklad ani ceny se neupraví a nic se nenastaví na nulu. Import zachovává kódy jako text, kontroluje duplicity a předvyplní pouze přesné shody SKU.</p>
         <label className="mt-4 block text-sm font-semibold text-[#51463e]">Soubor TRELL XML nebo CSV
           <input type="file" accept=".xml,.csv,text/xml,application/xml,text/csv" onChange={event => void loadImportFile(event.target.files?.[0])} className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#f0e9e1] file:px-3 file:py-2 file:font-semibold" />
         </label>
