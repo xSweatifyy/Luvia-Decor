@@ -21,8 +21,8 @@ const DEFAULT_SHIPPING: ShippingConfig = {
   initialized: true,
   carriers: {
     DPD: { enabled: true, address: 105, pickup_point: 75, box: 75 },
-    'Zásilkovna': { enabled: true, address: 89, pickup_point: 62, box: 62 },
-    PenguinBox: { enabled: true, address: 59, pickup_point: 59, box: 59 },
+    ZASILKOVNA: { enabled: true, address: 89, pickup_point: 62, box: 62 },
+    PENGUINBOX: { enabled: true, address: 0, pickup_point: 59, box: 59 },
     GLS: { enabled: true, address: 68, pickup_point: 68, box: 68 },
     BALIKOVNA: { enabled: true, address: 75, pickup_point: 64, box: 64 },
     WEDO: { enabled: true, address: 75, pickup_point: 75, box: 75 },
@@ -40,7 +40,8 @@ const normalize = (value: unknown): ShippingConfig => {
   const carriers: Record<string, ShippingCarrierConfig> = {};
   Object.entries(rawCarriers).forEach(([name, cfg]) => {
     const c = cfg as Partial<ShippingCarrierConfig> | undefined;
-    carriers[name] = {
+    const canonicalName = name.toLowerCase() === 'zásilkovna' ? 'ZASILKOVNA' : name.toLowerCase() === 'penguinbox' ? 'PENGUINBOX' : name.toUpperCase();
+    carriers[canonicalName] = {
       enabled: c?.enabled !== false,
       address: Math.max(0, Number(c?.address ?? 0)),
       pickup_point: Math.max(0, Number(c?.pickup_point ?? 0)),
