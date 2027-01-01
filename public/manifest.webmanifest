@@ -1,0 +1,14 @@
+{
+  "id": "/#admin",
+  "name": "Luvia Decor – Administrace",
+  "short_name": "Luvia Admin",
+  "description": "Administrace e-shopu Luvia Decor",
+  "lang": "cs-CZ",
+  "start_url": "/#admin",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f3ee",
+  "theme_color": "#2D2723",
+  "icons": [{ "src": "/luvia-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
