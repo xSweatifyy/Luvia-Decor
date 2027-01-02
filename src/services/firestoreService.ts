@@ -54,6 +54,7 @@ export function subscribeProducts(callback:(products:Product[])=>void):()=>void{
  }).filter((p:Product)=>p.id);products.sort((a:Product,b:Product)=>String(a.title||'').localeCompare(String(b.title||''),'cs'));callback(products)},5000,[]);
 }
 export async function saveProductToFirestore(product:Product):Promise<Product>{const id=product.id||`prod-${Date.now()}`;const data=clean({...product,id,updatedAt:new Date().toISOString()});return request<Product>(API+'/products',{method:'POST',body:JSON.stringify(data)});}
+export async function updateProductInFirestore(id:string,updates:Partial<Product>):Promise<Product>{return request<Product>(API+`/products?id=${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(clean({...updates,id}))});}
 export async function deleteProductFromFirestore(id:string):Promise<boolean>{await request(API+`/products/${encodeURIComponent(id)}`,{method:'DELETE'});return true;}
 
 export function subscribeOrders(callback:(orders:Order[])=>void):()=>void{return poll<Order[]>(API+'/orders',items=>{const rows=Array.isArray(items)?items:[];rows.sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());callback(rows)},5000,[]);}
