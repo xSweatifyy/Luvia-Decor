@@ -10,7 +10,8 @@ const cors = (res:VercelResponse) => {
 };
 async function ensureTables() {
   await sql`CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY,data JSONB NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
-  await sql`CREATE TABLE IF NOT EXISTS inventory_movements (id BIGSERIAL PRIMARY KEY,product_id TEXT NOT NULL,sku TEXT,product_title TEXT,quantity_delta NUMERIC NOT NULL,quantity_before NUMERIC NOT NULL,quantity_after NUMERIC NOT NULL,reason TEXT NOT NULL,source TEXT NOT NULL DEFAULT 'manual',reference_id TEXT,created_by TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+  await sql`CREATE TABLE IF NOT EXISTS inventory_movements (id BIGSERIAL PRIMARY KEY,product_id TEXT NOT NULL,sku TEXT,product_title TEXT,quantity_delta NUMERIC NOT NULL,quantity_before NUMERIC NOT NULL,quantity_after NUMERIC NOT NULL,reason TEXT NOT NULL,source TEXT NOT NULL DEFAULT 'manual',reference_id TEXT,created_by TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),loss_value NUMERIC)`;
+  await sql`ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS loss_value NUMERIC`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_closures (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,data JSONB NOT NULL)`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_sessions (id TEXT PRIMARY KEY,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),created_by TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',data JSONB NOT NULL)`;
   await sql`CREATE TABLE IF NOT EXISTS inventory_alerts (id TEXT PRIMARY KEY,order_id TEXT NOT NULL,product_id TEXT NOT NULL,sku TEXT,title TEXT NOT NULL,available NUMERIC NOT NULL,requested NUMERIC NOT NULL,projected NUMERIC NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),acknowledged_at TIMESTAMPTZ,acknowledged_by TEXT)`;
@@ -55,11 +56,12 @@ export async function inventoryHandler(req:VercelRequest,res:VercelResponse) {
       return res.status(200).json(rows);
     }
     if(req.method==='GET' && action==='cashbook-report') {
-      const [entries24,allTotals,setting,closures]=await Promise.all([
+      const [entries24,allTotals,setting,closures,writeoffs]=await Promise.all([
         sql`SELECT * FROM cashbook_entries WHERE created_at >= NOW()-INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 500`,
         sql`SELECT direction,payment_method,COALESCE(SUM(amount),0) AS total FROM cashbook_entries GROUP BY direction,payment_method`,
         sql`SELECT opening_balance FROM cashbook_settings WHERE id=1`,
-        sql`SELECT id,created_at,created_by,data FROM cashbook_closures ORDER BY created_at DESC LIMIT 30`
+        sql`SELECT id,created_at,created_by,data FROM cashbook_closures ORDER BY created_at DESC LIMIT 30`,
+        sql`SELECT id,product_id,product_title,sku,quantity_delta,quantity_before,quantity_after,reason,loss_value,created_by,created_at FROM inventory_movements WHERE source='writeoff' AND created_at >= NOW()-INTERVAL '24 hours' ORDER BY created_at DESC LIMIT 300`
       ]);
       const entries=entries24.map((r:any)=>({id:r.id,direction:r.direction,amount:Number(r.amount),paymentMethod:r.payment_method,description:r.description,reference:r.reference||'',createdBy:r.created_by,createdAt:r.created_at}));
       const summary:any={income:0,expense:0,cashIncome:0,cashExpense:0,cardIncome:0,cardExpense:0,bankIncome:0,bankExpense:0,otherIncome:0,otherExpense:0,count:entries.length};
@@ -68,7 +70,7 @@ export async function inventoryHandler(req:VercelRequest,res:VercelResponse) {
       const allCashIncome=Number(allTotals.find((r:any)=>r.direction==='income'&&r.payment_method==='cash')?.total||0);
       const allCashExpense=Number(allTotals.find((r:any)=>r.direction==='expense'&&r.payment_method==='cash')?.total||0);
       const cashBalance=money(openingBalance+allCashIncome-allCashExpense);
-      return res.status(200).json({entries,summary:Object.fromEntries(Object.entries(summary).map(([k,v])=>[k,typeof v==='number'?money(v):v])),openingBalance,cashBalance,closures:closures.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,...(r.data||{})}))});
+      return res.status(200).json({entries,writeoffs:writeoffs.map((r:any)=>({id:r.id,productId:r.product_id,productTitle:r.product_title,sku:r.sku||'',quantity:Math.abs(Number(r.quantity_delta)),quantityBefore:Number(r.quantity_before),quantityAfter:Number(r.quantity_after),reason:r.reason,lossValue:Number(r.loss_value||0),createdBy:r.created_by,createdAt:r.created_at})),summary:Object.fromEntries(Object.entries(summary).map(([k,v])=>[k,typeof v==='number'?money(v):v])),openingBalance,cashBalance,closures:closures.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,...(r.data||{})}))});
     }
     if(req.method==='GET' && action==='cashbook-closures') {
       const rows=await sql`SELECT id,created_at,created_by,data FROM cashbook_closures ORDER BY created_at DESC LIMIT 50`;
