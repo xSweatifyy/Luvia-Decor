@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "author": "Luvia-Decor.cz",
   "scripts": {
     "dev": "tsx server.ts",
     "prebuild": "node scripts/patch-shipping-rules.cjs && node scripts/patch-invoice-a4.cjs && node scripts/patch-invoice-products.cjs && node scripts/patch-invoice-mobile.cjs",
@@ -69,6 +70,9 @@
     ],
     "asar": true,
     "win": {
+      "publisherName": [
+        "Luvia-Decor.cz"
+      ],
       "target": [
         {
           "target": "nsis",
