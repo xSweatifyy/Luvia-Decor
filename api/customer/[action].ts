@@ -1,3 +1,4 @@
+import authHandler from '../[...all]';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import crypto from 'node:crypto';
@@ -22,6 +23,16 @@ async function sendVerificationEmail(email: string, name: string, verifyUrl: str
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   cors(res); if (req.method === 'OPTIONS') return res.status(204).end();
+  // Admin authentication is routed through this already-deployed serverless function.
+  // The standalone /api/auth route is absent on Vercel Hobby; forward without adding
+  // another function or changing the authentication/database implementation.
+  if (String(req.query.action || '') === 'auth') {
+    const authAction = String(req.query.authAction || '');
+    const authId = String(req.query.authId || '');
+    const forwardedQuery = { ...req.query, all: authAction === 'users' ? (authId ? ['auth', 'users', authId] : ['auth', 'users']) : ['auth'], action: authAction };
+    const forwardedRequest = Object.assign(Object.create(req), { query: forwardedQuery }) as VercelRequest;
+    return authHandler(forwardedRequest, res);
+  }
   try {
     await ensureTable();
     const action = String(req.query.action || '');
