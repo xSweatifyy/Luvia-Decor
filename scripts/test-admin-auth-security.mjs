@@ -59,7 +59,7 @@ assert.doesNotMatch(adminPage, /verifyAdminCredentials/);
 assert.match(adminPage, /currentPassword: currentPasswordInput/);
 assert.match(adminPage, /\/api\/config\?action=admin/);
 assert.match(adminPage, /currentNewPassword !== confirmNewPassword/);
-assert.match(appContext, /fetch\('\/api\/auth\/session'/);
+assert.match(appContext, /fetch\('\/api\/auth\?action=session'/);
 assert.doesNotMatch(appContext, /localStorage\.getItem\('luvia_admin_token'\)/);
 
 console.log('Admin authentication security regression checks passed.');
