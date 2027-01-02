@@ -74,6 +74,8 @@ export const AdminPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [loginNotice, setLoginNotice] = useState('');
+  const [magicLinkLoading, setMagicLinkLoading] = useState(false);
 
   // Active Admin Tab
   const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'orders' | 'gallery' | 'content' | 'branding' | 'emails' | 'users' | 'coupons' | 'profiles'>('products');
@@ -328,6 +330,63 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleRequestMagicLink = async () => {
+    const cleanEmail = emailInput.trim().toLowerCase();
+    setLoginError('');
+    setLoginNotice('');
+    if (!cleanEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) {
+      setLoginError('Nejprve zadejte platný e-mail administrátorského účtu.');
+      return;
+    }
+    setMagicLinkLoading(true);
+    try {
+      const res = await fetch('/api/auth?action=request-link', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Odkaz se nepodařilo odeslat.');
+      setLoginNotice(data.message || 'Pokud e-mail patří administrátorovi, přihlašovací odkaz byl odeslán.');
+    } catch (error: any) {
+      setLoginError(error.message || 'Odkaz se nepodařilo odeslat.');
+    } finally {
+      setMagicLinkLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('admin_magic');
+    if (!token) return;
+    params.delete('admin_magic');
+    const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+    window.history.replaceState({}, '', cleanUrl);
+    let cancelled = false;
+    (async () => {
+      setLoginLoading(true);
+      setLoginError('');
+      try {
+        const res = await fetch('/api/auth?action=magic-login', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.user) throw new Error(data.error || 'Přihlašovací odkaz je neplatný nebo vypršel.');
+        if (!cancelled) {
+          loginAdmin(data.user, '');
+          addToast('success', 'Přihlášení úspěšné', `Vítejte v administraci, ${data.user.name}!`);
+        }
+      } catch (error: any) {
+        if (!cancelled) setLoginError(error.message || 'Přihlášení odkazem selhalo.');
+      } finally {
+        if (!cancelled) setLoginLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginLoading(true);
@@ -753,6 +812,7 @@ export const AdminPage: React.FC = () => {
               <span>{loginError}</span>
             </div>
           )}
+          {loginNotice && <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">{loginNotice}</div>}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
@@ -799,6 +859,12 @@ export const AdminPage: React.FC = () => {
             >
               <Lock className="w-4 h-4" />
               <span>{loginLoading ? 'Ověřuji...' : 'Přihlásit se'}</span>
+            </button>
+            <div className="relative py-1 flex items-center gap-3 text-[10px] text-stone-400"><span className="h-px flex-1 bg-[#E8DFC8]" /><span>NEBO</span><span className="h-px flex-1 bg-[#E8DFC8]" /></div>
+            <button type="button" onClick={handleRequestMagicLink} disabled={magicLinkLoading || loginLoading}
+              className="w-full py-3 px-4 bg-white hover:bg-[#FAF8F5] text-[#2D2723] border border-[#D8C8B5] text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2">
+              <Mail className="w-4 h-4" />
+              <span>{magicLinkLoading ? 'Odesílám odkaz...' : 'Poslat přihlašovací odkaz e-mailem'}</span>
             </button>
           </form>
 
