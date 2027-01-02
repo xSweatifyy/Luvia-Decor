@@ -31,7 +31,7 @@ async function ensureAuthTables() {
     for (const row of legacyUsers as any[]) {
       const updated = { ...row.data, passwordHash: hashPassword(String(row.data.password)) };
       delete updated.password;
-      await sql`UPDATE admin_data SET data=\${JSON.stringify(updated)}::jsonb, updated_at=NOW() WHERE collection='admin_users' AND id=\${String(row.id)}`;
+      await sql`UPDATE admin_data SET data=${JSON.stringify(updated)}::jsonb, updated_at=NOW() WHERE collection='admin_users' AND id=${String(row.id)}`;
     }
   })().catch((error) => { authTablesReady = null; throw error; });
   await authTablesReady;
@@ -53,7 +53,7 @@ export async function getAdminSession(req: VercelRequest) {
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const rows = await sql`SELECT s.user_id, d.data FROM admin_sessions s
     JOIN admin_data d ON d.collection='admin_users' AND d.id=s.user_id
-    WHERE s.token_hash=\${tokenHash} AND s.expires_at>NOW() LIMIT 1`;
+    WHERE s.token_hash=${tokenHash} AND s.expires_at>NOW() LIMIT 1`;
   if (!rows.length) return null;
   const data = rows[0].data as any;
   const { password, passwordHash, ...safe } = data || {};
