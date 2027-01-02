@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { Resend } from 'resend';
+import { requireAdminSession } from '../../server/admin-auth.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
 
@@ -15,13 +16,6 @@ async function ensureTables() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), sent_count INT NOT NULL DEFAULT 0
   )`;
 }
-function admin(req: VercelRequest) {
-  const raw = typeof req.query.adminUser === 'string' ? req.query.adminUser : '';
-  try {
-    const user = raw ? JSON.parse(raw) : req.body?.adminUser;
-    return user?.role === 'admin' ? user : null;
-  } catch { return null; }
-}
 function esc(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
@@ -35,6 +29,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const action = String(req.query.action || '').toLowerCase();
   try {
+    const publicSubscribe = action === 'subscribe' && req.method === 'POST';
+    if (!publicSubscribe && !await requireAdminSession(req, res, { write: req.method !== 'GET', adminOnly: true })) return;
     if (action === 'subscribe' && req.method === 'POST') {
       await ensureTables();
       const firstName = String(req.body?.firstName || '').trim().slice(0, 100);
@@ -50,7 +46,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'subscribers' && req.method === 'GET') {
-      if (!admin(req)) return res.status(403).json({ error: 'Pro zobrazení odběratelů se přihlaste jako administrátor.' });
       await ensureTables();
       const accounts = await sql`SELECT to_regclass('public.customer_accounts') AS table_name`;
       if (accounts[0]?.table_name) {
@@ -68,14 +63,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'campaigns' && req.method === 'GET') {
-      if (!admin(req)) return res.status(403).json({ error: 'Pro zobrazení historie se přihlaste jako administrátor.' });
       await ensureTables();
       const rows = await sql`SELECT id,title,body_text,image_url,created_at,sent_count FROM newsletter_campaigns ORDER BY created_at DESC`;
       return res.status(200).json(rows.map((r: any) => ({ id:r.id,title:r.title,text:r.body_text,imageUrl:r.image_url || undefined,createdAt:r.created_at,sentCount:Number(r.sent_count)||0 })));
     }
 
     if (action === 'send' && req.method === 'POST') {
-      if (!admin(req)) return res.status(403).json({ error: 'Pro odeslání newsletteru se přihlaste jako administrátor.' });
       const title = String(req.body?.title || '').trim().slice(0,200);
       const bodyText = String(req.body?.text || '').trim().slice(0,20000);
       const imageUrl = String(req.body?.imageUrl || '').trim().slice(0,2000);
