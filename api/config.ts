@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { requireAdminSession } from '../server/admin-auth.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
 const ZASLAT_BASE = 'https://www.zaslat.cz/api/v1';
@@ -71,6 +72,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
+      if (!await requireAdminSession(req, res, { write: true })) return;
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const current = await sql`SELECT data FROM app_state WHERE id = 1`;
       const existing = current[0]?.data && typeof current[0].data === 'object' ? current[0].data : {};
