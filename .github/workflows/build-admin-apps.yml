@@ -31,6 +31,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm install
+      - name: Validate serverless API syntax
+        run: npx esbuild "api/[...all].ts" --bundle --platform=node --format=esm --packages=external --outfile=api-syntax-check.mjs && node --check api-syntax-check.mjs
       - run: npm rebuild electron
       - run: npm run build
       - run: npx electron-builder --win --x64 --publish never
