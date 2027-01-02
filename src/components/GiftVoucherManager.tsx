@@ -48,7 +48,7 @@ export const GiftVoucherManager: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, [adminUser]);
+  useEffect(() => { void load(); const refresh = () => { void load(); }; window.addEventListener('luvia:realtime-change', refresh); return () => window.removeEventListener('luvia:realtime-change', refresh); }, [adminUser]);
 
   const createPdf = async (cardCode: string, amount: number, security: string) => {
     try {
