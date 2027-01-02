@@ -71,7 +71,7 @@ export const initialSiteConfig: SiteConfig = {
   },
 
   resend: {
-    apiKey: "re_X13QXNiA_7sMjc7Gb2Vs8MpJ5ejAmKb6F",
+    apiKey: "",
     senderEmail: "onboarding@resend.dev",
     notifyEmail: "objednavky@luvia-decor.cz"
   }
