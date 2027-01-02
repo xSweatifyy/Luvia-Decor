@@ -15,7 +15,7 @@ export const ProcessingOrdersPanel: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); const refresh = () => { void load(); }; window.addEventListener('luvia:realtime-change', refresh); return () => window.removeEventListener('luvia:realtime-change', refresh); }, []);
 
   return <div className="bg-white rounded-3xl border border-[#E8DFC8] shadow-sm p-6 sm:p-8">
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
