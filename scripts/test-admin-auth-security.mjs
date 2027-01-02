@@ -15,6 +15,7 @@ const galleryApi = read('../api/gallery.ts');
 const couponsApi = read('../api/coupons.ts');
 const inventoryApi = read('../server/inventory-handler.ts');
 const newsletterApi = read('../api/newsletter/[action].ts');
+const initialData = read('../src/data/initialData.ts');
 const giftCardApi = read('../api/gift-card.ts');
 
 assert.match(api, /scryptSync/);
@@ -33,6 +34,9 @@ assert.match(productsApi, /requireAdminSession\(req, res, \{ write: true \}\)/);
 assert.match(ordersApi, /requireAdminSession\(req, res\)/);
 assert.match(orderStatusApi, /requireAdminSession\(req, res, \{ write: true \}\)/);
 assert.match(configApi, /requireAdminSession\(req, res, \{ write: true \}\)/);
+assert.match(configApi, /action.*admin/);
+assert.match(configApi, /apiKey: ''/);
+assert.doesNotMatch(initialData, /apiKey:\s*['\"]re_/);
 assert.match(galleryApi, /requireAdminSession\(req, res, \{ write: true \}\)/);
 assert.match(couponsApi, /requireAdminSession\(req,res/);
 assert.match(inventoryApi, /requireAdminSession\(req,res/);
@@ -45,6 +49,7 @@ assert.doesNotMatch(service, /validGlobalPass|verifyAdminCredentials|password:us
 assert.match(service, /API\+'\/auth\/users'/);
 assert.doesNotMatch(adminPage, /verifyAdminCredentials/);
 assert.match(adminPage, /currentPassword: currentPasswordInput/);
+assert.match(adminPage, /\/api\/config\?action=admin/);
 assert.match(adminPage, /currentNewPassword !== confirmNewPassword/);
 assert.match(appContext, /fetch\('\/api\/auth\/session'/);
 assert.doesNotMatch(appContext, /localStorage\.getItem\('luvia_admin_token'\)/);
