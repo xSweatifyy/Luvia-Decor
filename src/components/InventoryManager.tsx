@@ -26,6 +26,9 @@ export const InventoryManager: React.FC = () => {
   const [historyLoading,setHistoryLoading] = useState(false);
   const [selected,setSelected] = useState<string>('');
   const [reason,setReason] = useState('Ruční úprava skladu');
+  const [writeoffProductId,setWriteoffProductId] = useState('');
+  const [writeoffQuantity,setWriteoffQuantity] = useState('1');
+  const [writeoffReason,setWriteoffReason] = useState('Ztráta / poškození zboží');
   const [closures,setClosures] = useState<Closure[]>([]);
   const [alerts,setAlerts] = useState<StockAlert[]>([]);
   const [sessions,setSessions] = useState<InventorySession[]>([]);
@@ -89,14 +92,15 @@ export const InventoryManager: React.FC = () => {
   useEffect(()=>{const refresh=()=>{void loadHistory();void loadReports();};window.addEventListener('luvia:realtime-change',refresh);return()=>window.removeEventListener('luvia:realtime-change',refresh);},[selected,adminUser?.email,adminUser?.role]);
   useEffect(()=>{const timer=window.setInterval(()=>{void loadReports();},60000);return()=>window.clearInterval(timer);},[]);
 
-  const saveQuantity=async(product:Product,value:number)=>{
+  const saveQuantity=async(product:Product,value:number,focusNext=false)=>{
     if(!canEdit)return;
-    if(!Number.isInteger(value)||value<0){addToast('error','Neplatný počet','Sklad musí být nezáporné celé číslo.');return;}
+    if(!Number.isInteger(value)){addToast('error','Neplatný počet','Sklad musí být celé číslo.');return;}
     setSaving(product.id);
     try{
       await updateProductItem(product.id,{stockQuantity:value,inStock:value>0,...({stockReason:reason,stockSource:'manual'} as any)});
       setDrafts(prev=>({...prev,[product.id]:String(value)}));
       addToast('success','Sklad uložen',product.title+': '+value+' ks.');void loadHistory();
+      if(focusNext)window.requestAnimationFrame(()=>{const inputs=Array.from(document.querySelectorAll<HTMLInputElement>('[data-stock-input="true"]'));const index=inputs.findIndex(input=>input.dataset.productId===product.id);const next=inputs[index+1];if(next){next.focus();next.select();}});
     }catch(error:any){addToast('error','Sklad se nepodařilo uložit',error?.message||'Zkuste to znovu.');}
     finally{setSaving(null);}
   };
@@ -116,6 +120,16 @@ export const InventoryManager: React.FC = () => {
       addToast('success',delta>0?'Příjem zboží uložen':'Výdej zboží uložen',product.title+': '+result.stockQuantity+' ks.');void loadHistory();
     }catch(error:any){addToast('error','Skladový pohyb se nepodařilo uložit',error?.message||'Zkuste to znovu.');}
     finally{setSaving(null);}
+  };
+  const writeOff=async()=>{
+    if(!canEdit||saving)return;
+    const product=products.find(item=>item.id===writeoffProductId);const quantity=Number(writeoffQuantity);
+    if(!product||!Number.isInteger(quantity)||quantity<=0){addToast('error','Neplatný odpis','Vyber produkt a zadej kladný počet kusů.');return;}
+    setSaving(product.id);
+    try{const response=await fetch('/api/products?action=writeoff',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({adminUser,productId:product.id,quantity,reason:writeoffReason})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Odpis se nepodařilo uložit.');
+      setProducts(prev=>prev.map(item=>item.id===product.id?{...item,...result.product,stockQuantity:Number(result.stockQuantity),inStock:Number(result.stockQuantity)>0}:item));setDrafts(prev=>({...prev,[product.id]:String(result.stockQuantity)}));
+      addToast('success','Odpis zboží uložen',product.title+': −'+quantity+' ks, nový stav '+result.stockQuantity+' ks.');void loadHistory();
+    }catch(error:any){addToast('error','Odpis zboží',error?.message||'Operace selhala.');}finally{setSaving(null);}
   };
   const savePurchasePrice=async(product:Product)=>{
     if(!canEdit)return;
@@ -207,6 +221,8 @@ export const InventoryManager: React.FC = () => {
       </div>
     </div>
 
+    <div className="no-print rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:p-5"><div className="mb-3"><h3 className="font-bold text-rose-900">Odpis zboží</h3><p className="text-xs text-rose-800">Poškození, ztráta, likvidace nebo jiný důvod. Odpis se zapíše do historie a sklad může klesnout i do záporných hodnot.</p></div><div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_120px_minmax(0,1fr)_auto]"><select disabled={!canEdit} value={writeoffProductId} onChange={e=>setWriteoffProductId(e.target.value)} className="rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-sm"><option value="">Vyber produkt…</option>{products.slice().sort((a,b)=>a.title.localeCompare(b.title,'cs')).map(p=><option key={p.id} value={p.id}>{p.title} · {stockValue(p)??0} ks</option>)}</select><input disabled={!canEdit} type="number" min="1" step="1" value={writeoffQuantity} onChange={e=>setWriteoffQuantity(e.target.value)} className="rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-sm" aria-label="Počet kusů k odpisu"/><input disabled={!canEdit} value={writeoffReason} onChange={e=>setWriteoffReason(e.target.value)} maxLength={240} placeholder="Důvod odpisu" className="rounded-xl border border-rose-200 bg-white px-3 py-2.5 text-sm"/><button type="button" disabled={!canEdit||saving!==null||!writeoffProductId} onClick={()=>void writeOff()} className="rounded-xl bg-rose-800 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Zapsat odpis</button></div></div>
+
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-4"><p className="text-xs text-[#817367]">Celkem produktů</p><p className="mt-1 text-2xl font-bold text-[#2D2723]">{summary.productCount}</p><p className="text-xs text-[#817367]">{summary.trackedCount} s evidovaným množstvím</p></div>
       <div className="rounded-2xl border border-[#e6ddd2] bg-white p-4"><p className="text-xs text-[#817367]">Celkem kusů</p><p className="mt-1 text-2xl font-bold text-[#2D2723]">{summary.totalQuantity.toLocaleString('cs-CZ')}</p><p className="text-xs text-[#817367]">{summary.untrackedCount} bez skladové evidence</p></div>
@@ -236,7 +252,7 @@ export const InventoryManager: React.FC = () => {
             <td className={`py-2 pr-3 font-bold ${negative||alert?'text-red-700':stock===0?'text-rose-700':stock!==null&&stock<=5?'text-amber-700':'text-emerald-700'}`}>{tracked?stock+' ks':'Neevidováno'}</td>
             <td className="py-2 pr-3">{canEdit?<div className="no-print flex items-center gap-1"><input aria-label={'Nákupní cena '+product.title} type="number" min="0" step="0.01" value={draft} onChange={e=>setPurchaseDrafts(prev=>({...prev,[product.id]:e.target.value}))} placeholder="Doplnit" className="w-24 rounded-md border border-[#d9cbbd] px-2 py-1"/><button type="button" disabled={saving===product.id} onClick={()=>void savePurchasePrice(product)} className="rounded-md bg-[#2D2723] px-2 py-1 text-white disabled:opacity-40"><Save className="h-3 w-3"/></button></div>:money(purchase)}<span className="print-only hidden">{money(purchase)}</span></td>
             <td className="py-2 pr-3">{money(sale)}</td><td className="py-2 pr-3">{tracked&&purchase!==null?money(purchase*stock):'—'}</td><td className="py-2 pr-3">{tracked&&sale!==null?money(sale*stock):'—'}</td>
-            <td className="no-print py-2"><div className="flex items-center gap-1"><button type="button" disabled={!canEdit||!tracked||stock===null||saving===product.id} onClick={()=>void adjust(product,-1)} title="Odečíst 1 kus" className="rounded-md border border-[#d9cbbd] p-1.5 disabled:opacity-40"><Minus className="h-3.5 w-3.5"/></button><input aria-label={'Počet kusů '+product.title} disabled={!canEdit} type="number" min="0" step="1" value={drafts[product.id]??(tracked?String(stock):'')} onChange={e=>setDrafts(prev=>({...prev,[product.id]:e.target.value}))} className="w-16 rounded-md border border-[#d9cbbd] px-1 py-1.5 text-center"/><button type="button" disabled={!canEdit||saving===product.id} onClick={()=>void adjust(product,1)} title="Přidat 1 kus" className="rounded-md border border-[#d9cbbd] p-1.5 disabled:opacity-40"><Plus className="h-3.5 w-3.5"/></button><button type="button" disabled={!canEdit||saving===product.id||!tracked&&drafts[product.id]===undefined||!(drafts[product.id]??String(stock??'')).trim()||!Number.isInteger(Number(drafts[product.id]??stock))||Number(drafts[product.id]??stock)<0} onClick={()=>void saveQuantity(product,Number(drafts[product.id]??stock))} className="rounded-md bg-[#2D2723] px-2 py-1.5 text-white disabled:opacity-40"><Save className="h-3.5 w-3.5"/></button></div></td>
+            <td className="no-print py-2"><div className="flex items-center gap-1"><button type="button" disabled={!canEdit||!tracked||stock===null||saving===product.id} onClick={()=>void adjust(product,-1)} title="Odečíst 1 kus" className="rounded-md border border-[#d9cbbd] p-1.5 disabled:opacity-40"><Minus className="h-3.5 w-3.5"/></button><input aria-label={'Počet kusů '+product.title} data-stock-input="true" data-product-id={product.id} disabled={!canEdit} type="number" step="1" value={drafts[product.id]??(tracked?String(stock):'')} onChange={e=>setDrafts(prev=>({...prev,[product.id]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const value=Number(drafts[product.id]??stock);if(Number.isInteger(value))void saveQuantity(product,value,true);}}} className="w-16 rounded-md border border-[#d9cbbd] px-1 py-1.5 text-center"/><button type="button" disabled={!canEdit||saving===product.id} onClick={()=>void adjust(product,1)} title="Přidat 1 kus" className="rounded-md border border-[#d9cbbd] p-1.5 disabled:opacity-40"><Plus className="h-3.5 w-3.5"/></button><button type="button" disabled={!canEdit||saving===product.id||!tracked&&drafts[product.id]===undefined||!(drafts[product.id]??String(stock??'')).trim()||!Number.isInteger(Number(drafts[product.id]??stock))} onClick={()=>void saveQuantity(product,Number(drafts[product.id]??stock))} className="rounded-md bg-[#2D2723] px-2 py-1.5 text-white disabled:opacity-40"><Save className="h-3.5 w-3.5"/></button></div></td>
           </tr>;
         })}
         {!filtered.length&&<tr><td colSpan={7} className="py-8 text-center text-[#817367]">Žádné produkty neodpovídají filtru.</td></tr>}
