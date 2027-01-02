@@ -40,24 +40,6 @@ const AppContent: React.FC = () => {
   useEffect(() => { const timer = window.setInterval(() => setSaleNow(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
   const plannedSale = config.plannedSale;
   const showSaleBanner = page !== 'admin' && Boolean(plannedSale?.enabled && new Date(plannedSale.startsAt).getTime() <= saleNow && (!plannedSale.endsAt || new Date(plannedSale.endsAt).getTime() > saleNow));
-  useEffect(() => {
-    // Make the installable PWA manifest available only inside the admin area.
-    const existing = document.querySelector<HTMLLinkElement>('link[rel="manifest"][data-admin-only="true"]');
-    if (page === 'admin') {
-      if (!existing) {
-        const manifest = document.createElement('link');
-        manifest.rel = 'manifest';
-        manifest.href = '/manifest.webmanifest';
-        manifest.dataset.adminOnly = 'true';
-        document.head.appendChild(manifest);
-      }
-    } else {
-      existing?.remove();
-    }
-    return () => {
-      if (page === 'admin') document.querySelector('link[rel="manifest"][data-admin-only="true"]')?.remove();
-    };
-  }, [page]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [page]);
   useEffect(() => {
     const openTerms = () => setPage('terms'); const openPrivacy = () => setPage('privacy');
