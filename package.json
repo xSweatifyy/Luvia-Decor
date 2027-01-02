@@ -13,6 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:admin-auth": "node scripts/test-admin-auth-security.mjs",
     "desktop": "electron .",
     "build:desktop": "npm run build && electron-builder --win --x64 --publish never",
     "android:sync": "npm run build && npx cap sync android"
