@@ -168,6 +168,14 @@ async function writeAudit(user: any, action: string, details: string, req: Verce
   await sql`INSERT INTO admin_audit_log (actor_email, actor_name, action, details, ip_address, user_agent)
     VALUES (${String(user?.email || '').slice(0, 254)}, ${String(user?.name || '').slice(0, 150)}, ${action.slice(0, 100)}, ${details.slice(0, 1000)}, ${ip}, ${agent})`;
 }
+async function safeWriteAudit(user: any, action: string, details: string, req: VercelRequest) {
+  try {
+    await writeAudit(user, action, details, req);
+  } catch (error) {
+    // Authentication must not fail just because audit logging is temporarily unavailable.
+    console.error('[Auth] Audit logging failed:', error);
+  }
+}
 
 async function writeAuditDiff(req: VercelRequest, action: string, entity: string, before: any, after: any, label = '') {
   const session = await getAdminSession(req);
@@ -548,7 +556,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Zadejte platný e-mail administrátora.' });
         const generic = { success: true, message: 'Pokud e-mail patří aktivnímu administrátorskému účtu, odešleme na něj přihlašovací odkaz.' };
-        const users = await sql`SELECT id, data FROM admin_data WHERE collection='admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY created_at ASC`;
+        const users = await sql`SELECT id, data FROM admin_data WHERE collection='admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY CASE WHEN LOWER(id) = ${normalizedEmail} THEN 0 ELSE 1 END, created_at ASC`;
         const account = users.find((row: any) => ['admin','editor','read_only'].includes(String(row.data?.role || 'read_only')));
         if (!account) return res.status(200).json(generic);
         if (!process.env.RESEND_API_KEY) return res.status(503).json({ error: 'Odesílání e-mailů není na serveru nakonfigurováno. Kontaktujte hlavního administrátora.' });
@@ -579,7 +587,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             statusCode: resendStatus || undefined
           });
         }
-        await writeAudit({ email: normalizedEmail, name: String(account.data?.name || normalizedEmail) }, 'Odeslání přihlašovacího odkazu', 'Byl vyžádán jednorázový přihlašovací odkaz.', req);
+        await safeWriteAudit({ email: normalizedEmail, name: String(account.data?.name || normalizedEmail) }, 'Odeslání přihlašovacího odkazu', 'Byl vyžádán jednorázový přihlašovací odkaz.', req);
         return res.status(200).json(generic);
       }
       if (authAction === 'magic-login' && method === 'POST') {
@@ -598,7 +606,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection='admin_users' AND id = ${String(claimed[0].user_id)}`;
         const user = safeAdminUser(updated, String(claimed[0].user_id));
         await createAdminSession(user, res);
-        await writeAudit(user, 'Přihlášení odkazem', 'Úspěšné přihlášení jednorázovým e-mailovým odkazem.', req);
+        await safeWriteAudit(user, 'Přihlášení odkazem', 'Úspěšné přihlášení jednorázovým e-mailovým odkazem.', req);
         return res.status(200).json({ success: true, user });
       }
       if (authAction === 'session' && method === 'GET') {
@@ -615,7 +623,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const attemptId = createHash('sha256').update(normalizedEmail + '|' + requestIp(req)).digest('hex');
         const attempts = await sql`SELECT failed_count, window_started_at, locked_until FROM auth_login_attempts WHERE id = ${attemptId} LIMIT 1`;
         if (attempts.length && attempts[0].locked_until && new Date(attempts[0].locked_until).getTime() > Date.now()) return res.status(429).json({ error: 'Příliš mnoho neúspěšných pokusů. Zkuste to prosím za 15 minut.' });
-        const users = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY created_at ASC`;
+        const users = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY CASE WHEN LOWER(id) = ${normalizedEmail} THEN 0 ELSE 1 END, created_at ASC`;
         const credentialRow = users.find((row: any) => Boolean(row.data?.passwordHash || row.data?.password));
         const data = credentialRow?.data as any;
         const valid = Boolean(credentialRow && (data.passwordHash ? verifyPassword(password, String(data.passwordHash)) : String(data.password || '') === password));
@@ -628,7 +636,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ON CONFLICT (id) DO UPDATE SET failed_count = EXCLUDED.failed_count,
               window_started_at = CASE WHEN auth_login_attempts.window_started_at < NOW() - INTERVAL '15 minutes' THEN NOW() ELSE auth_login_attempts.window_started_at END,
               locked_until = EXCLUDED.locked_until, updated_at = NOW()`;
-          await writeAudit({ email: normalizedEmail, name: normalizedEmail.split('@')[0] }, 'Neúspěšné přihlášení', 'Neúspěšný pokus o přihlášení.', req);
+          await safeWriteAudit({ email: normalizedEmail, name: normalizedEmail.split('@')[0] }, 'Neúspěšné přihlášení', 'Neúspěšný pokus o přihlášení.', req);
           return res.status(nextCount >= 5 ? 429 : 401).json({ error: nextCount >= 5 ? 'Příliš mnoho neúspěšných pokusů. Účet je dočasně uzamčen.' : 'Neplatný e-mail nebo heslo.' });
         }
         const userId = String(credentialRow.id);
@@ -642,7 +650,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await sql`DELETE FROM auth_login_attempts WHERE id = ${attemptId}`;
         const user = safeAdminUser(nextData, userId);
         await createAdminSession(user, res);
-        await writeAudit(user, 'Přihlášení', 'Úspěšné přihlášení do administrace.', req);
+        await safeWriteAudit(user, 'Přihlášení', 'Úspěšné přihlášení do administrace.', req);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json({ success: true, user });
       }
@@ -650,7 +658,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const session = await getAdminSession(req);
         if (session) {
           await sql`DELETE FROM admin_sessions WHERE token_hash = ${session.tokenHash}`;
-          await writeAudit(session.user, 'Odhlášení', 'Administrátor se odhlásil z administrace.', req);
+          await safeWriteAudit(session.user, 'Odhlášení', 'Administrátor se odhlásil z administrace.', req);
         }
         clearAdminCookie(res);
         return res.status(200).json({ success: true });
@@ -658,7 +666,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (authAction === 'visit' && method === 'POST') {
         const session = await getAdminSession(req);
         if (!session) return res.status(401).json({ error: 'Administrátor není přihlášen.' });
-        await writeAudit(session.user, 'Návštěva administrace', 'Administrátor otevřel administraci.', req);
+        await safeWriteAudit(session.user, 'Návštěva administrace', 'Administrátor otevřel administraci.', req);
         return res.status(201).json({ success: true });
       }
       if (authAction === 'change-password' && method === 'POST') {
@@ -679,7 +687,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await sql`DELETE FROM admin_sessions WHERE user_id = ${session.user.id}`;
         const user = safeAdminUser(updated, session.user.id);
         await createAdminSession(user, res);
-        await writeAudit(user, 'Změna hesla', 'Administrátor změnil své přihlašovací heslo.', req);
+        await safeWriteAudit(user, 'Změna hesla', 'Administrátor změnil své přihlašovací heslo.', req);
         return res.status(200).json({ success: true, user, message: 'Heslo bylo bezpečně změněno.' });
       }
       if (authAction === 'users' && method === 'GET') {
@@ -732,7 +740,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         await sql`DELETE FROM admin_data WHERE collection = 'admin_users' AND id = ${id}`;
         await sql`DELETE FROM admin_sessions WHERE user_id = ${id}`;
-        await writeAudit({ email: String(target[0].data.email || id), name: String(target[0].data.name || id) }, 'Smazání administrátorského účtu', 'Účet byl odstraněn hlavním administrátorem.', req);
+        await safeWriteAudit({ email: String(target[0].data.email || id), name: String(target[0].data.name || id) }, 'Smazání administrátorského účtu', 'Účet byl odstraněn hlavním administrátorem.', req);
         return res.status(200).json({ success: true });
       }
       return res.status(405).json({ error: 'Metoda není podporovaná.' });
