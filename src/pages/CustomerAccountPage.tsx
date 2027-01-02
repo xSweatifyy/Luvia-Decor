@@ -55,6 +55,13 @@ export const CustomerAccountPage: React.FC = () => {
     setToken(storedToken);
     if (storedUser) { try { setAccount(JSON.parse(storedUser)); } catch { localStorage.removeItem('luvia_customer'); } }
     if (storedToken) load(storedToken);
+    // Keep an already-open customer account in sync with order, points and voucher changes.
+    const refresh = () => {
+      const currentToken = localStorage.getItem('luvia_customer_token') || '';
+      if (currentToken) void load(currentToken);
+    };
+    window.addEventListener('luvia:realtime-change', refresh);
+    return () => window.removeEventListener('luvia:realtime-change', refresh);
   }, []);
 
   const resendVerification = async () => {
