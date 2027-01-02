@@ -539,7 +539,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (authAction === 'request-link' && method === 'POST') {
         res.setHeader('Cache-Control', 'no-store');
         const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Zadejte platný e-mail administrátora.' });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Zadejte platný e-mail administrátora.' });
         const generic = { success: true, message: 'Pokud e-mail patří aktivnímu administrátorskému účtu, odešleme na něj přihlašovací odkaz.' };
         const users = await sql`SELECT id, data FROM admin_data WHERE collection='admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY created_at ASC`;
         const account = users.find((row: any) => ['admin','editor','read_only'].includes(String(row.data?.role || 'read_only')));
