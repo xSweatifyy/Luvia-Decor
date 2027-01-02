@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'api/**'
+      - 'server/**'
       - 'src/context/AppContext.tsx'
       - 'src/pages/AdminPageLegacy.tsx'
       - 'src/services/firestoreService.ts'
