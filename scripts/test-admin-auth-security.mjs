@@ -17,7 +17,7 @@ assert.match(api, /pathParts\[1\] === 'session'/);
 assert.match(api, /currentPassword/);
 assert.match(api, /Nové heslo musí mít alespoň 12 znaků/);
 assert.match(api, /Správa účtů musí probíhat přes zabezpečené rozhraní/);
-assert.match(api, /isAdminProtectedRequest\(pathParts, method, req\.query\)/);
+assert.match(api, /isAdminProtectedRequest\(pathParts, method, req\.query, req\.body\)/);
 assert.doesNotMatch(api, /Luvia2025!|admin123|Admin123!|luvia123/);
 assert.doesNotMatch(service, /validGlobalPass|verifyAdminCredentials|password:user\.password\|\|'Luvia2025!'/);
 assert.match(service, /API\+'\/auth\/users'/);
