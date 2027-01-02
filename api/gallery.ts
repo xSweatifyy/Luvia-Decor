@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { requireAdminSession } from '../server/admin-auth.js';
 const sql = neon(process.env.DATABASE_URL || '');
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -13,12 +14,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json(rows.map((row: any) => ({ ...(row.data || {}), id: row.id })));
     }
     if (req.method === 'POST') {
+      if (!await requireAdminSession(req, res, { write: true })) return;
       const item = req.body || {};
       const itemId = String(item.id || `gal-${Date.now()}`);
       await sql`INSERT INTO gallery (id, data) VALUES (${itemId}, ${JSON.stringify({ ...item, id: itemId })}::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data`;
       return res.status(201).json({ ...item, id: itemId });
     }
     if (req.method === 'DELETE' && id) {
+      if (!await requireAdminSession(req, res, { write: true })) return;
       await sql`DELETE FROM gallery WHERE id = ${id}`;
       return res.status(200).json({ success: true });
     }
