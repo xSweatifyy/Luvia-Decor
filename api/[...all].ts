@@ -231,8 +231,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const requiresOwner = pathParts[0] === 'audit' || (pathParts[0] === 'auth' && pathParts[1] === 'users') ||
         (pathParts[0] === 'admin-data' && String(req.query.collection || '') === 'admin_changelog');
       if (requiresOwner && session.user.role !== 'admin') return res.status(403).json({ error: 'Tuto akci může provést pouze hlavní administrátor.' });
-      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !['admin', 'editor'].includes(session.user.role) &&
-          !(pathParts[0] === 'auth' && pathParts[1] === 'change-password')) {
+      const readOnlyAllowedAuthAction = pathParts[0] === 'auth' && ['logout', 'visit', 'change-password'].includes(pathParts[1] || '');
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !['admin', 'editor'].includes(session.user.role) && !readOnlyAllowedAuthAction) {
         return res.status(403).json({ error: 'Tento účet má pouze oprávnění ke čtení.' });
       }
     }
