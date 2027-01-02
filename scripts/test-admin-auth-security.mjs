@@ -24,7 +24,7 @@ assert.match(api, /passwordHash\(String\(row\.data\.password\)\)/);
 assert.match(api, /HttpOnly; Secure; SameSite=Lax/);
 assert.match(api, /auth_login_attempts/);
 assert.match(api, /INTERVAL '15 minutes'/);
-assert.match(api, /pathParts\[1\] === 'session'/);
+assert.match(api, /authAction === 'session'/);
 assert.match(api, /currentPassword/);
 assert.match(api, /Nové heslo musí mít alespoň 12 znaků/);
 assert.match(api, /Správa účtů musí probíhat přes zabezpečené rozhraní/);
