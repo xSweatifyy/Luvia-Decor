@@ -29,6 +29,7 @@ assert.match(api, /currentPassword/);
 assert.match(api, /Nové heslo musí mít alespoň 12 znaků/);
 assert.match(api, /Správa účtů musí probíhat přes zabezpečené rozhraní/);
 assert.match(api, /isAdminProtectedRequest\(pathParts, method, req\.query, req\.body\)/);
+assert.match(api, /collection === 'reviews'.*POST.*PUT.*PATCH.*DELETE/s);
 assert.match(api, /HttpOnly; Secure; SameSite=Lax/);
 assert.match(productsApi, /requireAdminSession\(req, res, \{ write: true \}\)/);
 assert.match(ordersApi, /requireAdminSession\(req, res\)/);
