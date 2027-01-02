@@ -172,7 +172,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           FROM target
         ), updated AS (
           UPDATE products p SET
-            data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(desired.next),true),'{inStock}',to_jsonb(desired.next>0),true),
+            data=jsonb_set(
+              jsonb_set(
+                COALESCE(p.data,'{}'::jsonb) || (CASE WHEN ${body.product && typeof body.product === 'object'}::boolean THEN ${JSON.stringify(body.product || {})}::jsonb - 'stockQuantity' - 'inStock' ELSE '{}'::jsonb END),
+                '{stockQuantity}',to_jsonb(desired.next),true
+              ),
+              '{inStock}',to_jsonb(desired.next>0),true
+            ),
             updated_at=NOW()
           FROM desired WHERE p.id=desired.id AND desired.next>=0
           RETURNING p.id,p.data,desired.previous,desired.next
