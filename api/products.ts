@@ -140,8 +140,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const product = normalizeProduct(raw);
         if (!product.id || !String(product.title || '').trim()) continue;
         const existing = await sql`SELECT data FROM products WHERE id=${product.id} LIMIT 1`;
-        const merged = existing.length
-          ? { ...product, stockQuantity: existing[0].data?.stockQuantity ?? product.stockQuantity, warehouseId: existing[0].data?.warehouseId ?? product.warehouseId }
+        const previous = existing[0]?.data || null;
+        const merged = previous
+          ? {
+              ...product,
+              // Inventory is authoritative in the database. A desktop/mobile client
+              // syncing an older product snapshot must never roll stock backwards.
+              ...(previous.stockQuantity !== undefined && previous.stockQuantity !== null
+                ? { stockQuantity: previous.stockQuantity, inStock: Number(previous.stockQuantity) > 0 }
+                : {}),
+              ...(previous.warehouseId !== undefined ? { warehouseId: previous.warehouseId } : {})
+            }
           : product;
         await sql`INSERT INTO products (id,data) VALUES (${product.id},${JSON.stringify(merged)}::jsonb)
           ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()`;
@@ -223,13 +232,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       `;
       const existingById = await sql`SELECT data FROM products WHERE id=${product.id} LIMIT 1`;
       if (existingById.length) {
-        if (existingById[0].data?.stockQuantity !== undefined && existingById[0].data?.stockQuantity !== null) product.stockQuantity = existingById[0].data.stockQuantity;
+        if (existingById[0].data?.stockQuantity !== undefined && existingById[0].data?.stockQuantity !== null) {
+          product.stockQuantity = existingById[0].data.stockQuantity;
+          product.inStock = Number(product.stockQuantity) > 0;
+        }
         if (existingById[0].data?.warehouseId !== undefined) product.warehouseId = existingById[0].data.warehouseId;
       }
       if (existing.length && !req.body?.id) {
         const existingProduct = normalizeProduct(existing[0].data);
         product.id = existing[0].id;
-        if (existingProduct.stockQuantity !== undefined && existingProduct.stockQuantity !== null) product.stockQuantity = existingProduct.stockQuantity;
+        if (existingProduct.stockQuantity !== undefined && existingProduct.stockQuantity !== null) {
+          product.stockQuantity = existingProduct.stockQuantity;
+          product.inStock = Number(product.stockQuantity) > 0;
+        }
         if (existingProduct.warehouseId !== undefined) product.warehouseId = existingProduct.warehouseId;
         product.images = [...new Set([...(existingProduct.images || []), ...(product.images || [])])];
         product.gallery = product.images;
@@ -252,6 +267,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const rows = await sql`SELECT data FROM products WHERE id=${id} LIMIT 1`;
       if (!rows.length) return res.status(404).json({ error: 'Produkt nenalezen.' });
       const merged = normalizeProduct({ ...rows[0].data, ...(req.body || {}), id });
+      // Legacy PUT clients may submit stale full-product snapshots. Stock can only
+      // be changed through the transactional action=stock endpoint.
+      if (rows[0].data?.stockQuantity !== undefined && rows[0].data?.stockQuantity !== null) {
+        merged.stockQuantity = rows[0].data.stockQuantity;
+        merged.inStock = Number(merged.stockQuantity) > 0;
+      }
+      if (rows[0].data?.warehouseId !== undefined) merged.warehouseId = rows[0].data.warehouseId;
       await sql`UPDATE products SET data=${JSON.stringify(merged)}::jsonb,updated_at=NOW() WHERE id=${id}`;
       await removeDuplicateProducts();
       return res.status(200).json(merged);
