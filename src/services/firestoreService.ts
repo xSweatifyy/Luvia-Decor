@@ -1,7 +1,4 @@
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { Product, Order, SiteConfig, GalleryItem, Review, AdminUser, Coupon } from '../types';
-import { initialSiteConfig, initialGallery, initialReviews } from '../data/initialData';
 
 const API = '/api';
 function clean<T>(value:T):T {
