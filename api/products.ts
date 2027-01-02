@@ -198,6 +198,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({success:true,product:rows[0].data,previous:Number(rows[0].previous),stockQuantity:Number(rows[0].next),quantity,reason});
     }
 
+    if (action === 'movement-totals' && req.method === 'GET') {
+      if (!await requireAdminSession(req, res)) return;
+      const rows = await sql`
+        SELECT product_id,
+          COALESCE(SUM(CASE WHEN quantity_delta > 0 THEN quantity_delta ELSE 0 END),0) AS received,
+          COALESCE(SUM(CASE WHEN quantity_delta < 0 THEN ABS(quantity_delta) ELSE 0 END),0) AS issued
+        FROM inventory_movements
+        GROUP BY product_id
+      `;
+      const totals: Record<string,{received:number;issued:number}> = {};
+      for (const row of rows) totals[String(row.product_id)] = { received:Number(row.received)||0, issued:Number(row.issued)||0 };
+      return res.status(200).json(totals);
+    }
+
     if (action === 'history' && req.method === 'GET') {
       if (!await requireAdminSession(req, res)) return;
       const productId = String(req.query.productId || '').trim();
