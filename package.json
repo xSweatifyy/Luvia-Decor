@@ -70,17 +70,6 @@
       "package.json"
     ],
     "asar": true,
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "publisherName": "Luvia-Decor.cz"
-    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
