@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { requireAdminSession } from '../server/admin-auth.js';
+import { getAdminSession, requireAdminSession } from '../server/admin-auth.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
 const ZASLAT_BASE = 'https://www.zaslat.cz/api/v1';
@@ -68,7 +68,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       const current = await sql`SELECT data FROM app_state WHERE id = 1`;
-      return res.status(200).json(current[0]?.data || {});
+      const data = current[0]?.data || {};
+      if (String(req.query?.action || '') === 'admin') {
+        const session = await getAdminSession(req);
+        if (!session || session.role !== 'admin') return res.status(403).json({ error: 'Toto nastavení je dostupné pouze hlavnímu administrátorovi.' });
+        return res.status(200).json(data);
+      }
+      const resend = data.resend && typeof data.resend === 'object' ? data.resend : {};
+      return res.status(200).json({ ...data, resend: { ...resend, apiKey: '' }, resendApiKeyConfigured: Boolean(resend.apiKey || process.env.RESEND_API_KEY) });
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
@@ -76,7 +83,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const current = await sql`SELECT data FROM app_state WHERE id = 1`;
       const existing = current[0]?.data && typeof current[0].data === 'object' ? current[0].data : {};
-      const merged = { ...existing, ...body };
+      const merged: any = { ...existing, ...body };
+      if (body.resend && typeof body.resend === 'object' && body.resend.apiKey === '' && existing.resend?.apiKey) {
+        merged.resend = { ...body.resend, apiKey: existing.resend.apiKey };
+      }
       await sql`UPDATE app_state SET data = ${JSON.stringify(merged)}::jsonb, updated_at = NOW() WHERE id = 1`;
       return res.status(200).json(merged);
     }
