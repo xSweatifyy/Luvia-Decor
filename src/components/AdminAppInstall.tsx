@@ -16,13 +16,13 @@ export const AdminAppInstall: React.FC = () => (
             <a href={WINDOWS_INSTALLER} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2D2723] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#514238]">
               <Monitor className="h-4 w-4" /> Stáhnout pro Windows 10/11 (.exe)
             </a>
-            <p className="mt-2 text-xs text-[#75685d]">Vývojář: <span className="font-semibold text-[#2D2723]">Luvia-Decor.cz</span></p>
+            <p className="mt-2 text-xs text-[#75685d]">Vydavatel: <span className="font-semibold text-[#2D2723]">Luvia-Decor.cz</span></p>
           </div>
           <div className="min-w-0">
             <a href={ANDROID_INSTALLER} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#d9c9b7] bg-[#f7f3ee] px-4 py-3 text-sm font-bold text-[#3d3027] transition hover:bg-[#eee5da]">
               <Smartphone className="h-4 w-4" /> Stáhnout pro Android (.apk)
             </a>
-            <p className="mt-2 text-xs text-[#75685d]">Vývojář: <span className="font-semibold text-[#2D2723]">Luvia-Decor.cz</span></p>
+            <p className="mt-2 text-xs text-[#75685d]">Vydavatel: <span className="font-semibold text-[#2D2723]">Luvia-Decor.cz</span></p>
           </div>
         </div>
       </div>
