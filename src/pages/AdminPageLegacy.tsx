@@ -315,7 +315,7 @@ export const AdminPage: React.FC = () => {
 
   const loadUsers = async () => {
     try {
-      const res = await fetch('/api/auth/users');
+      const res = await fetch('/api/customer/auth?action=auth&authAction=users');
       if (res.ok) {
         const contentType = res.headers.get('content-type') || '';
         if (contentType.includes('application/json')) {
@@ -340,7 +340,7 @@ export const AdminPage: React.FC = () => {
     }
     setMagicLinkLoading(true);
     try {
-      const res = await fetch('/api/auth?action=request-link', {
+      const res = await fetch('/api/customer/auth?action=auth&authAction=request-link', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail })
@@ -367,7 +367,7 @@ export const AdminPage: React.FC = () => {
       setLoginLoading(true);
       setLoginError('');
       try {
-        const res = await fetch('/api/auth?action=magic-login', {
+        const res = await fetch('/api/customer/auth?action=auth&authAction=magic-login', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token })
@@ -399,7 +399,7 @@ export const AdminPage: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch('/api/auth?action=login', {
+      const res = await fetch('/api/customer/auth?action=auth&authAction=login', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -609,7 +609,7 @@ export const AdminPage: React.FC = () => {
           console.warn("Firestore user delete notice:", fsErr);
         }
         try {
-          await fetch(`/api/auth/users/${deleteConfirm.id}`, { method: 'DELETE' });
+          await fetch(`/api/customer/auth?action=auth&authAction=users&authId=${encodeURIComponent(deleteConfirm.id)}`, { method: 'DELETE' });
         } catch (apiErr) {
           console.warn("API user delete notice:", apiErr);
         }
@@ -736,7 +736,7 @@ export const AdminPage: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch('/api/auth?action=change-password', {
+      const res = await fetch('/api/customer/auth?action=auth&authAction=change-password', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
