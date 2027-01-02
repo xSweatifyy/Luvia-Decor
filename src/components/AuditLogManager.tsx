@@ -38,7 +38,7 @@ export const AuditLogManager: React.FC<{ adminUser: AdminUser }> = ({ adminUser 
     finally { setLoading(false); }
   }, [adminUser]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); const refresh = () => { void load(); }; window.addEventListener('luvia:realtime-change', refresh); return () => window.removeEventListener('luvia:realtime-change', refresh); }, [load]);
 
   const filtered = events.filter(e => [e.actorEmail, e.actorName, e.action, e.details, e.ipAddress].join(' ').toLowerCase().includes(query.toLowerCase()));
   const exportCsv = () => {
