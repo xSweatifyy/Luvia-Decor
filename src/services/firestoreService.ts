@@ -69,7 +69,7 @@ export function subscribeProducts(callback:(products:Product[])=>void):()=>void{
   const candidates=[item?.imageUrl,item?.image,...(Array.isArray(item?.images)?item.images:[]),...(Array.isArray(item?.gallery)?item.gallery:[])];
   const images=[...new Set(candidates.filter((url:unknown):url is string=>typeof url==='string'&&url.trim()).map((url:string)=>url.trim()))];
   return {...item,id:String(item?.id||''),price:Number(item?.price)||0,compareAtPrice:item?.compareAtPrice?Number(item.compareAtPrice):undefined,inStock:item?.inStock!==false,featured:Boolean(item?.featured),isPriceFrom:Boolean(item?.isPriceFrom),pricePrefix:item?.isPriceFrom?(item?.pricePrefix||'Od'):undefined,imageUrl:images[0]||'',images,gallery:images};
- }).filter((p:Product)=>p.id);products.sort((a:Product,b:Product)=>String(a.title||'').localeCompare(String(b.title||''),'cs'));callback(products)},5000,[]);
+ }).filter((p:Product)=>p.id);products.sort((a:Product,b:Product)=>String(a.title||'').localeCompare(String(b.title||''),'cs'));callback(products)},1500,[]);
 }
 export async function saveProductToFirestore(product:Product):Promise<Product>{const id=product.id||`prod-${Date.now()}`;const data=clean({...product,id,updatedAt:new Date().toISOString()});return request<Product>(API+'/products',{method:'POST',body:JSON.stringify(data)});}
 export async function deleteProductFromFirestore(id:string):Promise<boolean>{await request(API+`/products/${encodeURIComponent(id)}`,{method:'DELETE'});return true;}
