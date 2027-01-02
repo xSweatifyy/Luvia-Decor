@@ -17,6 +17,10 @@
     {
       "source": "/api/orders/:id/tracking",
       "destination": "/api/orders/:id/status?action=tracking"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ],
   "redirects": [
