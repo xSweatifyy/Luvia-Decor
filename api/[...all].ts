@@ -552,7 +552,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         await sql`UPDATE admin_magic_links SET used_at = NOW() WHERE user_id = ${String(account.id)} AND used_at IS NULL`;
         await sql`INSERT INTO admin_magic_links (token_hash, user_id, email, expires_at, request_ip) VALUES (${tokenHash}, ${String(account.id)}, ${normalizedEmail}, NOW() + INTERVAL '10 minutes', ${requestIp(req)})`;
         const baseUrl = String(process.env.APP_URL || 'https://www.luvia-decor.cz').replace(/\\/$/, '');
-        const loginUrl = baseUrl + '/?admin_magic=' + encodeURIComponent(token);
+        const loginUrl = baseUrl + '/admin?admin_magic=' + encodeURIComponent(token);
         const resend = new Resend(process.env.RESEND_API_KEY);
         const from = process.env.RESEND_FROM_EMAIL || 'Luvia Decor <objednavky@luvia-decor.cz>';
         const sent = await resend.emails.send({
