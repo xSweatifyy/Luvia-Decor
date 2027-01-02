@@ -35,7 +35,9 @@ jobs:
           cache: npm
       - run: npm install
       - name: Validate serverless API syntax
-        run: npx esbuild "api/[...all].ts" api/products.ts api/orders.ts api/order-status.ts api/config.ts api/gallery.ts api/coupons.ts api/gift-card.ts api/gift-card-shipping.ts "api/newsletter/[action].ts" "api/customer/[action].ts" --bundle --platform=node --format=esm --packages=external --outdir=api-syntax-check && find api-syntax-check -type f -name '*.js' -exec node --check {} \;
+        run: |
+          npx esbuild "api/[...all].ts" api/products.ts api/orders.ts api/order-status.ts api/config.ts api/gallery.ts api/coupons.ts api/gift-card.ts api/gift-card-shipping.ts "api/newsletter/[action].ts" "api/customer/[action].ts" --bundle --platform=node --format=esm --packages=external --outdir=api-syntax-check
+          node -e "const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)]);for(const f of walk('api-syntax-check').filter(x=>x.endsWith('.js')))cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});"
       - run: npm rebuild electron
       - run: npm run build
       - run: npx electron-builder --win --x64 --publish never
