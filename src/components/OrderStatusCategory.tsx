@@ -35,7 +35,7 @@ export const OrderStatusCategory: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { void loadOrders(); }, [adminUser]);
+  useEffect(() => { void loadOrders(); const refresh = () => { void loadOrders(); }; window.addEventListener('luvia:realtime-change', refresh); return () => window.removeEventListener('luvia:realtime-change', refresh); }, [adminUser]);
 
   const counts = useMemo(() => ({
     nova: orders.filter(o => (o.status || 'nova') === 'nova').length,
