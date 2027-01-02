@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { Resend } from 'resend';
+import { requireAdminSession } from '../server/admin-auth.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 const sql = neon(process.env.DATABASE_URL || '');
 const ZASLAT_API = 'https://www.zaslat.cz/api/v1';
@@ -266,11 +267,12 @@ async function handleTrellSync(req: VercelRequest, res: VercelResponse) {
 async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   try {
-    if (req.method === 'POST' && String(req.query.action || '') === 'trell-sync') return await handleTrellSync(req, res);
+    if (req.method === 'POST' && String(req.query.action || '') === 'trell-sync') { if (!await requireAdminSession(req, res, { write: true })) return; return await handleTrellSync(req, res); }
     if (req.method === 'POST' && String(req.query.action || '') === 'rates') { const { fromCountry='CZ', toCountry='CZ', packages=[ZASLAT_PACKAGE], deliveryBranch } = req.body || {}; const rates = await zaslatRates(String(fromCountry), String(toCountry), Array.isArray(packages) && packages.length ? packages : [ZASLAT_PACKAGE], deliveryBranch ? String(deliveryBranch) : undefined); return res.status(200).json({ rates, availableCarriers: [...new Set(rates.map((r:any) => String(r.carrier || '').trim()).filter(Boolean))], package: ZASLAT_PACKAGE }); }
     await ensureTables();
     await ensureInventoryLedger();
     if (req.method === 'POST' && String(req.query.action || '') === 'legacy-import') {
+      if (!await requireAdminSession(req, res, { write: true })) return;
       const legacy = Array.isArray(req.body?.orders) ? req.body.orders : [];
       let imported = 0;
       for (const order of legacy) {
@@ -280,7 +282,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       }
       return res.status(200).json({ success: true, imported, mode: 'insert-only' });
     }
-    if (req.method === 'GET') { const rows = await sql`SELECT id, data FROM orders ORDER BY created_at DESC`; return res.status(200).json(rows.map((row: any) => ({ ...(row.data || {}), id: row.id }))); }
+    if (req.method === 'GET') { if (!await requireAdminSession(req, res)) return; const rows = await sql`SELECT id, data FROM orders ORDER BY created_at DESC`; return res.status(200).json(rows.map((row: any) => ({ ...(row.data || {}), id: row.id }))); }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Metoda není podporovaná.' });
     const { customer, items, couponCode, couponSecurityCode, couponApplied, delivery, paymentMethod } = req.body || {};
     const idempotencyKey = String(req.body?.idempotencyKey || '').trim().slice(0,120);
