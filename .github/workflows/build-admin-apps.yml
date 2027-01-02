@@ -15,6 +15,9 @@ on:
       - 'src/services/**'
       - 'src/context/AppContext.tsx'
       - 'api/**'
+      - 'server/**'
+      - 'src/pages/AdminPageLegacy.tsx'
+      - 'src/data/initialData.ts'
       - '.github/workflows/build-admin-apps.yml'
 
 permissions:
