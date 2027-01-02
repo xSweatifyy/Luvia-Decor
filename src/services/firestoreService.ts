@@ -1,4 +1,5 @@
 import { Product, Order, SiteConfig, GalleryItem, Review, AdminUser, Coupon } from '../types';
+import { initialSiteConfig } from '../data/initialData';
 
 const API = '/api';
 function clean<T>(value:T):T {
