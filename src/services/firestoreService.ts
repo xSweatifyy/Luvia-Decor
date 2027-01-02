@@ -52,17 +52,17 @@ export async function saveReviewToFirestore(item:Review):Promise<Review>{return 
 export async function deleteReviewFromFirestore(id:string):Promise<boolean>{await deleteCollection('reviews',id);return true;}
 
 export function subscribeAdminUsers(callback:(items:AdminUser[])=>void):()=>void {
- return poll<AdminUser[]>(API+'/auth/users', items=>callback(Array.isArray(items)?items:[]), 5000, []);
+ return poll<AdminUser[]>(API+'/auth?action=users', items=>callback(Array.isArray(items)?items:[]), 5000, []);
 }
 export async function saveAdminUserToFirestore(user:AdminUser&{password?:string}):Promise<AdminUser> {
  const email=user.email.toLowerCase().trim();
  const data:any={...user,id:user.id||undefined,email,name:user.name||email.split('@')[0],role:user.role||'editor',
   profileRole:user.profileRole||'Ostatní personál',profileNotes:user.profileNotes||'',profilePhone:user.profilePhone||'',profileTitle:user.profileTitle||''};
  if(user.password) data.password=user.password;
- return request<AdminUser>(API+'/auth/users',{method:'POST',body:JSON.stringify(clean(data))});
+ return request<AdminUser>(API+'/auth?action=users',{method:'POST',body:JSON.stringify(clean(data))});
 }
 export async function deleteAdminUserFromFirestore(id:string):Promise<boolean> {
- await request(API+'/auth/users/'+encodeURIComponent(id),{method:'DELETE'});
+ await request(API+'/auth?action=users&id='+encodeURIComponent(id),{method:'DELETE'});
  return true;
 }
 
