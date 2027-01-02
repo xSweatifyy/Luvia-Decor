@@ -86,6 +86,7 @@ export const InventoryManager: React.FC = () => {
     finally{setReportLoading(false);}
   };
   useEffect(()=>{void loadHistory();void loadReports();},[selected]);
+  useEffect(()=>{const refresh=()=>{void loadHistory();void loadReports();};window.addEventListener('luvia:realtime-change',refresh);return()=>window.removeEventListener('luvia:realtime-change',refresh);},[selected,adminUser?.email,adminUser?.role]);
   useEffect(()=>{const timer=window.setInterval(()=>{void loadReports();},60000);return()=>window.clearInterval(timer);},[]);
 
   const saveQuantity=async(product:Product,value:number)=>{
