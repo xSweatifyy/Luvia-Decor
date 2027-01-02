@@ -1,5 +1,6 @@
 import type { VercelRequest,VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { requireAdminSession } from '../server/admin-auth.js';
 import { Resend } from 'resend';
 import { randomBytes } from 'node:crypto';
 const sql=neon(process.env.DATABASE_URL||'');
@@ -42,6 +43,10 @@ async function validateCode(rawCode:unknown,rawSecurity:unknown,rawItems:unknown
 async function email(html:string,to:string,subject:string,cc?:string){const key=process.env.RESEND_API_KEY;if(!key)return false;try{const resend=new Resend(key);await resend.emails.send({from:'Luvia Decor <objednavky@luvia-decor.cz>',to,...(cc&&cc!==to?{cc}:{}),replyTo:'podpora@luvia-decor.cz',subject,html});return true}catch(e){console.warn('Gift card email failed',e);return false}}
 const layout=(title:string,body:string)=>`<!doctype html><html lang="cs"><body style="margin:0;background:#f4f0eb;font-family:Arial,sans-serif;color:#302923"><div style="padding:30px 12px"><div style="max-width:620px;margin:auto;background:white;border:1px solid #e7dfd6;border-radius:20px;overflow:hidden"><div style="background:#211c18;padding:28px;text-align:center;color:#faf6f0;font-size:25px;letter-spacing:4px;font-weight:700">LUVIA DECOR</div><div style="padding:30px"><div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#b08f65;font-weight:700">${title}</div>${body}</div><div style="padding:20px;text-align:center;background:#faf8f5;color:#756b63;font-size:12px">Luvia Decor · U Rejdiště 3732/15, 767 01 Kroměříž · IČO 29905061</div></div></div></body></html>`;
 async function handler(req:VercelRequest,res:VercelResponse){if(req.method==='OPTIONS')return send(res,204,{});try{await ensureTable();const action=String(req.query.action||'');const id=typeof req.query.id==='string'?req.query.id:undefined;
+ const publicAction=(action==='validate'&&(req.method==='GET'||req.method==='POST'))||(action==='topup-request'&&req.method==='POST');
+ const ownerOnlyActions=['legacy-import','topup-requests','confirm-topup','send-topup-email','admin-payment-request','send-gift-email','cancel-topup','admin-adjust-balance','admin-set-active'];
+ const adminUser=publicAction?null:await requireAdminSession(req,res,{write:req.method!=='GET',adminOnly:ownerOnlyActions.includes(action)});
+ if(!publicAction&&!adminUser)return;
  if(action==='legacy-import'&&req.method==='POST'){
   const legacy=Array.isArray(req.body?.coupons)?req.body.coupons:[];let imported=0;
   for(const item of legacy){
@@ -70,8 +75,8 @@ async function handler(req:VercelRequest,res:VercelResponse){if(req.method==='OP
  if(action==='admin-payment-request'&&req.method==='POST'){
   const amount=Number(req.body?.amount);
   const to=String(req.body?.email||'').trim().toLowerCase();
-  const adminEmail=String(req.body?.adminEmail||'').trim().toLowerCase();
-  const adminName=String(req.body?.adminName||'Administrátor').replace(/[<>]/g,'');
+  const adminEmail=String(adminUser?.email||'').trim().toLowerCase();
+  const adminName=String(adminUser?.name||'Administrátor').replace(/[<>]/g,'');
   if(!Number.isFinite(amount)||amount<50)return send(res,400,{error:'Částka musí být alespoň 50 Kč.'});
   if(!to||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))return send(res,400,{error:'Zadejte platný e-mail zákazníka.'});
   if(!adminEmail||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail))return send(res,400,{error:'Nepodařilo se zjistit e-mail přihlášeného administrátora.'});
