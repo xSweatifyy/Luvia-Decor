@@ -634,6 +634,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           profileTitle: String(req.body?.profileTitle || previous.profileTitle || ''),
           createdAt: previous.createdAt || new Date().toISOString() };
         if (password) updated.passwordHash = passwordHash(password);
+        else if (!updated.passwordHash && previous.password) updated.passwordHash = passwordHash(String(previous.password));
         delete updated.password;
         if (!existing.length) await sql`INSERT INTO admin_data (collection, id, data) VALUES ('admin_users', ${id}, ${JSON.stringify(updated)}::jsonb)`;
         else await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection = 'admin_users' AND id = ${id}`;
