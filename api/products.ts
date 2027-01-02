@@ -58,6 +58,7 @@ async function ensureInventoryTables() {
     created_by TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
+  await sql`ALTER TABLE inventory_movements ADD COLUMN IF NOT EXISTS loss_value NUMERIC`;
   await sql`CREATE INDEX IF NOT EXISTS inventory_movements_product_created_idx ON inventory_movements(product_id, created_at DESC)`;
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_reference_unique ON inventory_movements(source,reference_id,product_id) WHERE reference_id IS NOT NULL`;
 }
@@ -133,7 +134,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const hasAbsolute = body.stockQuantity !== undefined && body.stockQuantity !== null && body.stockQuantity !== '';
       const absolute = hasAbsolute ? Number(body.stockQuantity) : 0;
       const delta = Number(body.delta ?? 0);
-      if ((hasAbsolute && (!Number.isInteger(absolute) || absolute < 0)) || (!hasAbsolute && (!Number.isInteger(delta) || delta === 0))) return res.status(400).json({ error: 'Zadejte nezáporný celý počet kusů nebo nenulovou celočíselnou změnu.' });
+      if ((hasAbsolute && !Number.isInteger(absolute)) || (!hasAbsolute && (!Number.isInteger(delta) || delta === 0))) return res.status(400).json({ error: 'Zadejte celé číslo nebo nenulovou celočíselnou změnu.' });
       const reason = String(body.reason || (hasAbsolute ? 'Ruční nastavení skladu' : 'Ruční skladový pohyb')).trim().slice(0,240);
       const source = String(body.source || 'manual').slice(0,40);
       const actor = String(adminUser.email || '').trim().toLowerCase();
@@ -150,7 +151,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           UPDATE products p SET
             data=jsonb_set(jsonb_set(p.data || ${productPatch}::jsonb,'{stockQuantity}',to_jsonb(desired.next),true),'{inStock}',to_jsonb(desired.next>0),true),
             updated_at=NOW()
-          FROM desired WHERE p.id=desired.id AND desired.next>=0
+          FROM desired WHERE p.id=desired.id
           RETURNING p.id,p.data,desired.previous,desired.next
         ), logged AS (
           INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,reference_id,created_by)
@@ -159,8 +160,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         )
         SELECT updated.id,updated.data,updated.previous,updated.next,(SELECT COUNT(*) FROM logged) AS movement_count FROM updated
       `;
-      if (!rows.length) return res.status(409).json({ error: 'Produkt neexistuje nebo by sklad klesl pod nulu.' });
+      if (!rows.length) return res.status(404).json({ error: 'Produkt neexistuje.' });
       return res.status(200).json({ success: true, product: rows[0].data, previous: Number(rows[0].previous), stockQuantity: Number(rows[0].next), movementLogged: Number(rows[0].movement_count)>0 });
+    }
+
+
+    if (action === 'writeoff' && req.method === 'POST') {
+      const body=req.body||{};
+      const adminUser=await requireAdminSession(req,res,{write:true});
+      if(!adminUser)return;
+      const productId=String(body.productId||'').trim();
+      const quantity=Number(body.quantity);
+      const reason=String(body.reason||'Odpis / ztráta zboží').trim().slice(0,240);
+      if(!productId||!Number.isInteger(quantity)||quantity<=0)return res.status(400).json({error:'Vyberte produkt a zadejte kladný celý počet kusů k odpisu.'});
+      const actor=String(adminUser.email||'').trim().toLowerCase();
+      const rows=await sql`
+        WITH target AS (
+          SELECT id,data,COALESCE(NULLIF(data->>'stockQuantity','')::numeric,0) AS previous
+          FROM products WHERE id=${productId} FOR UPDATE
+        ), desired AS (
+          SELECT id,data,previous,previous-${quantity}::numeric AS next FROM target
+        ), updated AS (
+          UPDATE products p SET
+            data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(desired.next),true),'{inStock}',to_jsonb(desired.next>0),true),
+            updated_at=NOW()
+          FROM desired WHERE p.id=desired.id
+          RETURNING p.id,p.data,desired.previous,desired.next
+        ), logged AS (
+          INSERT INTO inventory_movements(product_id,sku,product_title,quantity_delta,quantity_before,quantity_after,reason,source,created_by,loss_value)
+          SELECT updated.id,updated.data->>'sku',COALESCE(updated.data->>'title',updated.data->>'name'),updated.next-updated.previous,updated.previous,updated.next,${reason},'writeoff',${actor},
+            COALESCE(NULLIF(updated.data->>'purchasePrice','')::numeric,NULLIF(updated.data->>'costPrice','')::numeric,NULLIF(updated.data->>'buyPrice','')::numeric,0)*${quantity}
+          FROM updated RETURNING id
+        )
+        SELECT updated.id,updated.data,updated.previous,updated.next,(SELECT COUNT(*) FROM logged) AS movement_count FROM updated
+      `;
+      if(!rows.length)return res.status(404).json({error:'Produkt nebyl nalezen.'});
+      return res.status(200).json({success:true,product:rows[0].data,previous:Number(rows[0].previous),stockQuantity:Number(rows[0].next),quantity,reason});
     }
 
     if (action === 'history' && req.method === 'GET') {
