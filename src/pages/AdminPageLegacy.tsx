@@ -340,7 +340,7 @@ export const AdminPage: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch('/api/auth?action=login', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -677,7 +677,7 @@ export const AdminPage: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch('/api/auth/change-password', {
+      const res = await fetch('/api/auth?action=change-password', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
