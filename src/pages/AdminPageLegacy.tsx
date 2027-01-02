@@ -175,16 +175,19 @@ export const AdminPage: React.FC = () => {
     loadUsers();
     loadConfig();
 
-    // Auto-refresh orders/users/config every 3 seconds
-    const poll = setInterval(() => {
-      loadOrders();
-      loadUsers();
-      loadConfig();
-    }, 3000);
+    // Realtime drives normal refreshes; a slower fallback covers brief outages.
+    const refreshFromDatabase = () => {
+      void loadOrders();
+      void loadUsers();
+      void loadConfig();
+    };
+    window.addEventListener('luvia:realtime-change', refreshFromDatabase);
+    const poll = window.setInterval(refreshFromDatabase, 30000);
 
     return () => {
       unsubUsers();
-      clearInterval(poll);
+      window.removeEventListener('luvia:realtime-change', refreshFromDatabase);
+      window.clearInterval(poll);
     };
   }, [adminUser]);
 
