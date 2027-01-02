@@ -334,7 +334,7 @@ export const AdminPage: React.FC = () => {
     const cleanEmail = emailInput.trim().toLowerCase();
     setLoginError('');
     setLoginNotice('');
-    if (!cleanEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) {
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setLoginError('Nejprve zadejte platný e-mail administrátorského účtu.');
       return;
     }
