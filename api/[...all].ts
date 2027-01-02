@@ -15,6 +15,12 @@ async function ensureAuthTables() {
     await sql`CREATE INDEX IF NOT EXISTS admin_sessions_user_id_idx ON admin_sessions(user_id)`;
     await sql`CREATE TABLE IF NOT EXISTS auth_login_attempts (id TEXT PRIMARY KEY, failed_count INT NOT NULL DEFAULT 0, window_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), locked_until TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(collection,id))`;
+    const legacyUsers = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND COALESCE(data->>'password', '') <> '' AND COALESCE(data->>'passwordHash', '') = ''`;
+    for (const row of legacyUsers as any[]) {
+      const updated = { ...row.data, passwordHash: passwordHash(String(row.data.password)) };
+      delete updated.password;
+      await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection = 'admin_users' AND id = ${String(row.id)}`;
+    }
   })().catch((error) => { authTablesReady = null; throw error; });
   await authTablesReady;
 }
