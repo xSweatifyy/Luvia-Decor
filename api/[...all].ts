@@ -625,6 +625,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const name = String(req.body?.name || email.split('@')[0]).trim().slice(0, 150);
         const role = String(req.body?.role || 'editor');
         const password = String(req.body?.password || '');
+        const protectedOwnerId = 'ondrej.andel@email.cz';
+        const isProtectedOwner = id.toLowerCase() === protectedOwnerId || email === protectedOwnerId;
+        if (isProtectedOwner && (id.toLowerCase() !== protectedOwnerId || email !== protectedOwnerId || role !== 'admin')) {
+          return res.status(403).json({ error: 'Tento chráněný hlavní administrátorský účet nelze přejmenovat, změnit jeho e-mail ani snížit jeho oprávnění.' });
+        }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Zadejte platný e-mail.' });
         if (!['admin', 'editor', 'read_only'].includes(role)) return res.status(400).json({ error: 'Neplatná role účtu.' });
         const existing = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND id = ${id} LIMIT 1`;
@@ -651,6 +656,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const id = decodeURIComponent(pathParts[2] || String(req.query.id));
         const session = await getAdminSession(req);
         if (session?.user.id === id) return res.status(400).json({ error: 'Nelze odstranit účet, pod kterým jste právě přihlášeni.' });
+        if (id.toLowerCase() === 'ondrej.andel@email.cz') return res.status(403).json({ error: 'Tento účet je chráněný hlavní administrátorský účet a nelze jej smazat.' });
         const target = await sql`SELECT data FROM admin_data WHERE collection = 'admin_users' AND id = ${id} LIMIT 1`;
         if (!target.length) return res.status(404).json({ error: 'Účet nebyl nalezen.' });
         if (target[0].data?.role === 'admin') {
