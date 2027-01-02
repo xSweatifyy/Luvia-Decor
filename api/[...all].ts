@@ -82,7 +82,7 @@ function isAdminProtectedRequest(pathParts: string[], method: string, query: Ver
   if (route === 'coupons') return !(pathParts[1] === 'validate' && method === 'POST');
   if (route === 'admin-data') {
     const collection = String(query.collection || body?.collection || '');
-    if (['admin_users', 'admin_changelog'].includes(collection)) return true;
+    if (['admin_users', 'admin_changelog', 'ordering_notes'].includes(collection)) return true;
     if (collection === 'reviews') return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
     return false;
   }
@@ -488,7 +488,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (pathParts[0] === 'admin-data') {
       await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL,id TEXT NOT NULL,data JSONB NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(collection,id))`;
       const collectionName=String(req.query.collection||req.body?.collection||'');
-      if(!['reviews','admin_users','admin_changelog'].includes(collectionName))return res.status(400).json({error:'Nepovolená datová kolekce.'});
+      if(!['reviews','admin_users','admin_changelog','ordering_notes'].includes(collectionName))return res.status(400).json({error:'Nepovolená datová kolekce.'});
       if (collectionName === 'admin_users') return res.status(403).json({ error: 'Správa účtů musí probíhat přes zabezpečené rozhraní.' });
       const recordId=String(req.query.id||'');
       if(method==='GET'){
