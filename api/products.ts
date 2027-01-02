@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { inventoryHandler } from '../server/inventory-handler.js';
+import { requireAdminSession } from '../server/admin-auth.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
 
@@ -109,10 +110,6 @@ async function ensureInventoryTables() {
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS inventory_movements_reference_unique ON inventory_movements(source,reference_id,product_id) WHERE reference_id IS NOT NULL`;
 }
 
-function isInventoryAdmin(user: any) {
-  return Boolean(user && ['admin','editor'].includes(String(user.role)) && String(user.email || '').trim());
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -133,6 +130,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const action = String(req.query.action || '');
     if (action === 'sync' && req.method === 'POST') {
+      if (!await requireAdminSession(req, res, { write: true })) return;
       const incoming = Array.isArray(req.body?.products) ? req.body.products : [];
       if (incoming.length > 1000) return res.status(400).json({ error: 'Synchronizace může obsahovat nejvýše 1000 produktů.' });
       const synced: any[] = [];
@@ -161,7 +159,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'stock' && req.method === 'POST') {
       const body = req.body || {};
-      if (!isInventoryAdmin(body.adminUser)) return res.status(403).json({ error: 'Úprava skladu je povolena pouze přihlášené administraci.' });
+      const adminUser = await requireAdminSession(req, res, { write: true });
+      if (!adminUser) return;
       const productId = String(body.productId || body.product?.id || '').trim();
       if (!productId) return res.status(400).json({ error: 'Chybí ID produktu.' });
       if (body.product && typeof body.product === 'object') {
@@ -174,7 +173,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if ((hasAbsolute && (!Number.isInteger(absolute) || absolute < 0)) || (!hasAbsolute && (!Number.isInteger(delta) || delta === 0))) return res.status(400).json({ error: 'Zadejte nezáporný celý počet kusů nebo nenulovou celočíselnou změnu.' });
       const reason = String(body.reason || (hasAbsolute ? 'Ruční nastavení skladu' : 'Ruční skladový pohyb')).trim().slice(0,240);
       const source = String(body.source || 'manual').slice(0,40);
-      const actor = String(body.adminUser.email || '').trim().toLowerCase();
+      const actor = String(adminUser.email || '').trim().toLowerCase();
       const rows = await sql`
         WITH target AS (
           SELECT id,data,COALESCE(NULLIF(data->>'stockQuantity','')::numeric,0) AS previous
@@ -202,12 +201,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'history' && req.method === 'GET') {
+      if (!await requireAdminSession(req, res)) return;
       const productId = String(req.query.productId || '').trim();
       const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
       const rows = productId
         ? await sql`SELECT * FROM inventory_movements WHERE product_id=${productId} ORDER BY created_at DESC LIMIT ${limit}`
         : await sql`SELECT * FROM inventory_movements ORDER BY created_at DESC LIMIT ${limit}`;
       return res.status(200).json(rows);
+    }
+
+    if (['POST', 'PUT', 'DELETE'].includes(String(req.method))) {
+      if (!await requireAdminSession(req, res, { write: true })) return;
     }
 
     if (req.method === 'GET') {

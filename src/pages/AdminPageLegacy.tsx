@@ -5,7 +5,6 @@ import { SafeImage } from '../components/SafeImage';
 import { ImageUploader } from '../components/ImageUploader';
 import {
   subscribeAdminUsers,
-  verifyAdminCredentials,
   saveAdminUserToFirestore,
   deleteAdminUserFromFirestore,
   subscribeCoupons,
@@ -123,7 +122,9 @@ export const AdminPage: React.FC = () => {
   const [profileDrafts, setProfileDrafts] = useState<Record<string, Partial<AdminUser>>>({});
 
   // Password change state
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
   const [currentNewPassword, setCurrentNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   // Test Email State
   const [testEmailTarget, setTestEmailTarget] = useState('ondrej.andel@email.cz');
@@ -331,54 +332,25 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     setLoginLoading(true);
     setLoginError('');
-
-    const cleanEmail = emailInput.trim();
-    const cleanPass = passwordInput.trim();
-
+    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanPass = passwordInput;
     if (!cleanEmail || !cleanPass) {
       setLoginError('Zadejte prosím e-mail a heslo.');
       setLoginLoading(false);
       return;
     }
-
     try {
-      let loggedUser: AdminUser | null = null;
-      let token = `luvia_tok_${Date.now()}`;
-
-      // 1. Try server API login safely without crashing on non-JSON
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, password: cleanPass })
-        });
-
-        const contentType = res.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
-          const data = await res.json();
-          if (res.ok && data.user) {
-            loggedUser = data.user;
-            token = data.token || token;
-          } else if (!res.ok && data.error && !cleanEmail.toLowerCase().includes('ondrej.andel')) {
-            // Only throw error if not the primary admin
-            throw new Error(data.error);
-          }
-        }
-      } catch (apiErr: any) {
-        console.warn("API login attempt note:", apiErr?.message);
-      }
-
-      // 2. If API didn't authenticate (or returned HTML / proxy 404), authenticate via Firestore / admin fallback
-      if (!loggedUser) {
-        loggedUser = await verifyAdminCredentials(cleanEmail, cleanPass);
-      }
-
-      if (!loggedUser) {
-        throw new Error('Neplatné přihlašovací údaje.');
-      }
-
-      loginAdmin(loggedUser, token);
-      addToast('success', 'Přihlášení úspěšné', `Vítejte v administraci, ${loggedUser.name}!`);
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, password: cleanPass })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) throw new Error(data.error || 'Přihlášení se nezdařilo. Zkuste to znovu.');
+      loginAdmin(data.user, '');
+      setPasswordInput('');
+      addToast('success', 'Přihlášení úspěšné', `Vítejte v administraci, ${data.user.name}!`);
     } catch (err: any) {
       setLoginError(err.message || 'Přihlášení selhalo.');
     } finally {
@@ -670,11 +642,10 @@ export const AdminPage: React.FC = () => {
   // --- USERS MANAGEMENT ---
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAdminEmail || !newAdminPassword) {
-      addToast('error', 'Vyplňte e-mail a heslo');
+    if (!newAdminEmail || newAdminPassword.length < 12) {
+      addToast('error', 'Neplatné údaje', 'Zadejte e-mail a heslo o délce alespoň 12 znaků.');
       return;
     }
-
     try {
       const newUser: AdminUser = {
         id: `usr-${Date.now()}`,
@@ -684,58 +655,40 @@ export const AdminPage: React.FC = () => {
         profileRole: 'Ostatní personál',
         createdAt: new Date().toISOString()
       };
-
-      try {
-        await saveAdminUserToFirestore({
-          ...newUser,
-          password: newAdminPassword
-        });
-      } catch (fsErr) {
-        console.warn("Firestore save user notice:", fsErr);
-      }
-
-      try {
-        await fetch('/api/auth/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: newAdminEmail,
-            name: newAdminName,
-            password: newAdminPassword,
-            role: newAdminRole
-          })
-        });
-      } catch (apiErr) {
-        console.warn("API save user notice:", apiErr);
-      }
-
+      await saveAdminUserToFirestore({ ...newUser, password: newAdminPassword });
       setNewAdminEmail('');
       setNewAdminName('');
       setNewAdminPassword('');
-      addToast('success', 'Uživatel vytvořen', 'Nový administrátorský účet byl přidán.');
+      addToast('success', 'Uživatel vytvořen', 'Účet byl bezpečně uložen. Heslo se ukládá pouze jako hash.');
       loadUsers();
     } catch (err: any) {
-      addToast('error', 'Chyba', err.message);
+      addToast('error', 'Chyba', err.message || 'Účet se nepodařilo vytvořit.');
     }
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentNewPassword) return;
-
+    if (!currentPasswordInput || currentNewPassword.length < 12) {
+      addToast('error', 'Neplatné heslo', 'Nové heslo musí mít alespoň 12 znaků a je nutné zadat současné heslo.');
+      return;
+    }
+    if (currentNewPassword !== confirmNewPassword) {
+      addToast('error', 'Hesla se neshodují', 'Zkontrolujte potvrzení nového hesla.');
+      return;
+    }
     try {
       const res = await fetch('/api/auth/change-password', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: adminUser?.email,
-          newPassword: currentNewPassword
-        })
+        body: JSON.stringify({ currentPassword: currentPasswordInput, newPassword: currentNewPassword })
       });
-
-      if (!res.ok) throw new Error('Změna hesla selhala');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Změna hesla selhala.');
+      setCurrentPasswordInput('');
       setCurrentNewPassword('');
-      addToast('success', 'Heslo změněno', 'Vaše heslo bylo úspěšně aktualizováno.');
+      setConfirmNewPassword('');
+      addToast('success', 'Heslo změněno', 'Nové heslo bylo uloženo bezpečně. Ostatní přihlášení byla odhlášena.');
     } catch (err: any) {
       addToast('error', 'Chyba', err.message);
     }
@@ -2555,19 +2508,17 @@ export const AdminPage: React.FC = () => {
               {/* Change own password */}
               <div className="pt-6 border-t border-[#F0EAE1] space-y-3">
                 <h4 className="font-bold text-[#2D2723] uppercase tracking-wider">Změna hesla přihlášeného účtu</h4>
-                <form onSubmit={handleChangePassword} className="flex gap-2">
-                  <input
-                    type="password"
-                    required
-                    value={currentNewPassword}
-                    onChange={(e) => setCurrentNewPassword(e.target.value)}
-                    placeholder="Zadejte nové heslo..."
-                    className="flex-1 px-3.5 py-2 bg-[#FAF8F5] border border-[#E3DACF] rounded-xl text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="px-5 py-2 bg-[#2D2723] hover:bg-[#8C7355] text-white font-bold rounded-xl cursor-pointer"
-                  >
+                <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input type="password" required autoComplete="current-password" value={currentPasswordInput}
+                    onChange={(e) => setCurrentPasswordInput(e.target.value)} placeholder="Současné heslo"
+                    className="px-3.5 py-2 bg-[#FAF8F5] border border-[#E3DACF] rounded-xl text-xs" />
+                  <input type="password" required minLength={12} autoComplete="new-password" value={currentNewPassword}
+                    onChange={(e) => setCurrentNewPassword(e.target.value)} placeholder="Nové heslo (min. 12 znaků)"
+                    className="px-3.5 py-2 bg-[#FAF8F5] border border-[#E3DACF] rounded-xl text-xs" />
+                  <input type="password" required minLength={12} autoComplete="new-password" value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)} placeholder="Potvrzení nového hesla"
+                    className="px-3.5 py-2 bg-[#FAF8F5] border border-[#E3DACF] rounded-xl text-xs" />
+                  <button type="submit" className="px-5 py-2 bg-[#2D2723] hover:bg-[#8C7355] text-white font-bold rounded-xl cursor-pointer">
                     Změnit heslo
                   </button>
                 </form>
@@ -2610,7 +2561,7 @@ export const AdminPage: React.FC = () => {
                     required
                     value={newAdminPassword}
                     onChange={(e) => setNewAdminPassword(e.target.value)}
-                    placeholder="Silné heslo"
+                    placeholder="Silné heslo (min. 12 znaků)" minLength={12}
                     className="w-full px-3 py-2 bg-white border border-[#E3DACF] rounded-xl"
                   />
                 </div>

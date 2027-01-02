@@ -1,10 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { requireAdminSession } from './admin-auth.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
-const allowed = (user:any) => Boolean(user && ['admin','editor'].includes(String(user.role)) && String(user.email || '').trim());
-const canRead = (user:any) => Boolean(user && ['admin','editor','read_only'].includes(String(user.role)) && String(user.email || '').trim());
-function queryAdmin(req:VercelRequest) { try { const raw=typeof req.query.adminUser==='string'?req.query.adminUser:''; return raw?JSON.parse(raw):null; } catch { return null; } }
 const cors = (res:VercelResponse) => {
   res.setHeader('Access-Control-Allow-Origin','*');
   res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, OPTIONS');
@@ -43,7 +41,7 @@ export async function inventoryHandler(req:VercelRequest,res:VercelResponse) {
   try {
     await ensureTables();
     const action=String(req.query.action||'');
-    if(req.method==='GET' && ['closures','sessions','alerts','report','cashbook-report','cashbook-closures'].includes(action) && !canRead(queryAdmin(req))) return res.status(403).json({error:'Přístup ke skladovým protokolům vyžaduje přihlášení.'});
+    if(req.method==='GET' && ['closures','sessions','alerts','report','cashbook-report','cashbook-closures'].includes(action) && !await requireAdminSession(req,res)) return;
     if(req.method==='GET' && action==='closures') {
       const rows=await sql`SELECT id,created_at,created_by,data FROM inventory_closures ORDER BY created_at DESC LIMIT 50`;
       return res.status(200).json(rows.map((r:any)=>({id:r.id,createdAt:r.created_at,createdBy:r.created_by,summary:r.data?.summary||{},title:r.data?.title||'Uzávěrka skladu'})));
@@ -82,8 +80,9 @@ export async function inventoryHandler(req:VercelRequest,res:VercelResponse) {
       return res.status(200).json({products,summary:summarize(products)});
     }
     const body=req.body||{};
-    if(!allowed(body.adminUser)) return res.status(403).json({error:'Tato operace vyžaduje oprávnění administrace.'});
-    const actor=String(body.adminUser.email).trim().toLowerCase();
+    const adminUser=await requireAdminSession(req,res,{write:true});
+    if(!adminUser) return;
+    const actor=String(adminUser.email).trim().toLowerCase();
     if(req.method==='POST' && action==='cashbook-entry') {
       const direction=String(body.direction||''),paymentMethod=String(body.paymentMethod||'cash'),amount=money(body.amount),description=String(body.description||'').trim().slice(0,500),reference=String(body.reference||'').trim().slice(0,160);
       if(!['income','expense'].includes(direction)||!['cash','card','bank_transfer','other'].includes(paymentMethod)||amount<=0||!description)return res.status(400).json({error:'Vyplňte typ pohybu, kladnou částku, způsob platby a popis.'});

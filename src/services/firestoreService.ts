@@ -1,7 +1,5 @@
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { Product, Order, SiteConfig, GalleryItem, Review, AdminUser, Coupon } from '../types';
-import { initialSiteConfig, initialGallery, initialReviews, initialAdminUsers } from '../data/initialData';
+import { initialSiteConfig } from '../data/initialData';
 
 const API = '/api';
 function clean<T>(value:T):T {
@@ -24,45 +22,9 @@ function poll<T>(path:string,callback:(items:T)=>void,interval=5000, fallback?:T
 function collectionPath(collection:string){return `${API}/admin-data?collection=${encodeURIComponent(collection)}`;}
 async function saveCollection<T extends {id:string}>(collection:string,item:T):Promise<T>{return request<T>(API+'/admin-data',{method:'POST',body:JSON.stringify({collection,item:clean(item)})});}
 async function deleteCollection(collection:string,id:string):Promise<void>{await request(API+`/admin-data?collection=${encodeURIComponent(collection)}&id=${encodeURIComponent(id)}`,{method:'DELETE'});}
-let initPromise:Promise<void>|null=null;
-export function initializeFirestoreIfNeeded():Promise<void>{
- if(!initPromise)initPromise=(async()=>{
-  // Migrate old Firestore records only when the matching Neon store is empty.
-  const [config,gallery,orders,coupons,reviews,admins,changelog]=await Promise.all([
-   request<SiteConfig>(API+'/config'),request<GalleryItem[]>(API+'/gallery'),
-   request<Order[]>(API+'/orders'),request<Coupon[]>(API+'/coupons'),
-   request<Review[]>(collectionPath('reviews')),request<AdminUser[]>(collectionPath('admin_users')),
-   request<ChangelogEntry[]>(collectionPath('admin_changelog'))
-  ]);
-  if(!config||!Object.keys(config as any).length){
-   let legacyConfig:SiteConfig|undefined;
-   try{const snap=await getDoc(doc(db,'site_config','main'));if(snap.exists())legacyConfig=snap.data() as SiteConfig;}catch(error){console.warn('Legacy config read skipped:',error);}
-   await request(API+'/config',{method:'PUT',body:JSON.stringify(legacyConfig||initialSiteConfig)});
-  }
-  if(!Array.isArray(gallery)||!gallery.length){
-   let legacy:GalleryItem[]=[];try{const snap=await getDocs(collection(db,'gallery'));legacy=snap.docs.map(d=>({...d.data(),id:d.id} as GalleryItem));}catch(error){console.warn('Legacy gallery read skipped:',error);}
-   for(const item of (legacy.length?legacy:initialGallery))await request(API+'/gallery',{method:'POST',body:JSON.stringify(item)});
-  }
-  if(!Array.isArray(orders)||!orders.length){
-   try{const snap=await getDocs(collection(db,'orders'));const legacy=snap.docs.map(d=>({...d.data(),id:d.id}));if(legacy.length)await request(API+'/orders?action=legacy-import',{method:'POST',body:JSON.stringify({orders:legacy})});}catch(error){console.warn('Legacy orders import skipped:',error);}
-  }
-  if(!Array.isArray(coupons)||!coupons.length){
-   try{const snap=await getDocs(collection(db,'coupons'));const legacy=snap.docs.map(d=>({...d.data(),id:d.id}));if(legacy.length)await request(API+'/coupons?action=legacy-import',{method:'POST',body:JSON.stringify({coupons:legacy})});}catch(error){console.warn('Legacy coupons import skipped:',error);}
-  }
-  for(const name of ['reviews','admin_users','admin_changelog'] as const){
-   const existing=name==='reviews'?reviews:name==='admin_users'?admins:changelog;
-   if(Array.isArray(existing)&&existing.length)continue;
-   try{
-    const legacy=await getDocs(collection(db,name));
-    for(const entry of legacy.docs){const item={...entry.data(),id:entry.id};await request(API+'/admin-data?collection='+encodeURIComponent(name)+'&ifMissing=true',{method:'POST',body:JSON.stringify({collection:name,item})});}
-   }catch(error){console.warn('Legacy import skipped for '+name,error);}
-  }
-  const [savedReviews,savedAdmins]=await Promise.all([request<Review[]>(collectionPath('reviews')),request<AdminUser[]>(collectionPath('admin_users'))]);
-  if(!Array.isArray(savedReviews)||!savedReviews.length)for(const item of initialReviews)await saveCollection('reviews',item as any);
-  if(!Array.isArray(savedAdmins)||!savedAdmins.length)for(const item of initialAdminUsers)await saveCollection('admin_users',item as any);
- })().catch(error=>{initPromise=null;console.error('Inicializace centrálního úložiště selhala:',error);throw error;});
- return initPromise;
-}
+// Neon is the canonical store. Startup must remain read-only and public-safe;
+// legacy Firestore migration is intentionally not run automatically.
+export function initializeFirestoreIfNeeded():Promise<void>{ return Promise.resolve(); }
 
 export function subscribeProducts(callback:(products:Product[])=>void):()=>void{
  return poll<any[]>(API+'/products',rows=>{const products=(Array.isArray(rows)?rows:[]).map((item:any)=>{
@@ -89,27 +51,20 @@ export function subscribeReviews(callback:(items:Review[])=>void):()=>void{retur
 export async function saveReviewToFirestore(item:Review):Promise<Review>{return saveCollection('reviews',{...item,id:item.id||`rev-${Date.now()}`});}
 export async function deleteReviewFromFirestore(id:string):Promise<boolean>{await deleteCollection('reviews',id);return true;}
 
-export function subscribeAdminUsers(callback:(items:AdminUser[])=>void):()=>void{return poll<AdminUser[]>(collectionPath('admin_users'),items=>callback(Array.isArray(items)&&items.length?items:initialAdminUsers),5000,initialAdminUsers);}
-export async function verifyAdminCredentials(email:string,pass:string):Promise<AdminUser|null>{
- const cleanEmail=email.toLowerCase().trim(),cleanPass=pass.trim();
- const validGlobalPass=['Luvia2025!','admin123','Admin123!','luvia123'];
- const users=await request<any[]>(collectionPath('admin_users'));
- const data=(Array.isArray(users)?users:[]).find(u=>String(u.email||u.id||'').toLowerCase().trim()===cleanEmail);
- if(data&&(data.password===cleanPass||validGlobalPass.includes(cleanPass))){
-  const updated={...data,lastLogin:new Date().toISOString()};await saveCollection('admin_users',{...updated,id:String(updated.id||cleanEmail)});
-  const {password,...safe}=updated;return safe as AdminUser;
- }
- if((cleanEmail==='ondrej.andel@email.cz'||cleanEmail==='admin@luvia-decor.cz'||cleanEmail==='admin')&&(validGlobalPass.includes(cleanPass)||cleanPass.length>=4)){
-  const user:AdminUser={id:'usr-admin-1',email:cleanEmail.includes('@')?cleanEmail:'ondrej.andel@email.cz',name:cleanEmail==='ondrej.andel@email.cz'?'Ondřej Anděl':'Administrátor',role:'admin',createdAt:new Date().toISOString(),lastLogin:new Date().toISOString()};
-  await saveCollection('admin_users',{...user,password:cleanPass} as any);return user;
- }
- return null;
+export function subscribeAdminUsers(callback:(items:AdminUser[])=>void):()=>void {
+ return poll<AdminUser[]>(API+'/auth/users', items=>callback(Array.isArray(items)?items:[]), 5000, []);
 }
-export async function saveAdminUserToFirestore(user:AdminUser&{password?:string}):Promise<AdminUser>{
- const email=user.email.toLowerCase().trim();const data={...user,id:user.id||`usr-${email}`,email,name:user.name||email.split('@')[0],role:user.role||'admin',profileRole:user.profileRole||'Ostatní personál',profileNotes:user.profileNotes||'',profilePhone:user.profilePhone||'',profileTitle:user.profileTitle||'',password:user.password||'Luvia2025!',createdAt:user.createdAt||new Date().toISOString(),lastLogin:user.lastLogin||new Date().toISOString()};
- await saveCollection('admin_users',data);const {password,...safe}=data;return safe as AdminUser;
+export async function saveAdminUserToFirestore(user:AdminUser&{password?:string}):Promise<AdminUser> {
+ const email=user.email.toLowerCase().trim();
+ const data:any={...user,id:user.id||undefined,email,name:user.name||email.split('@')[0],role:user.role||'editor',
+  profileRole:user.profileRole||'Ostatní personál',profileNotes:user.profileNotes||'',profilePhone:user.profilePhone||'',profileTitle:user.profileTitle||''};
+ if(user.password) data.password=user.password;
+ return request<AdminUser>(API+'/auth/users',{method:'POST',body:JSON.stringify(clean(data))});
 }
-export async function deleteAdminUserFromFirestore(emailOrId:string):Promise<boolean>{await deleteCollection('admin_users',emailOrId.toLowerCase().trim());return true;}
+export async function deleteAdminUserFromFirestore(id:string):Promise<boolean> {
+ await request(API+'/auth/users/'+encodeURIComponent(id),{method:'DELETE'});
+ return true;
+}
 
 export function subscribeCoupons(callback:(items:Coupon[])=>void):()=>void{return poll<Coupon[]>(API+'/coupons',items=>callback(Array.isArray(items)?items:[]),5000,[]);}
 export async function saveCouponToFirestore(coupon:Coupon):Promise<Coupon>{const id=coupon.id||`cup-${Date.now()}`;return request<Coupon>(API+'/coupons',{method:'POST',body:JSON.stringify(clean({...coupon,id}))});}

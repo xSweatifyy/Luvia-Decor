@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { Resend } from 'resend';
+import { requireAdminSession } from '../server/admin-auth.js';
 
 const sql = neon(process.env.DATABASE_URL || '');
 
@@ -120,6 +121,7 @@ async function createZaslatShipment(order: any) {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Metoda není podporovaná.' });
+  if (!await requireAdminSession(req, res, { write: true })) return;
   try {
     const action = String(req.query?.action || '').trim();
     const orderId = String(req.body?.orderId || '').trim();

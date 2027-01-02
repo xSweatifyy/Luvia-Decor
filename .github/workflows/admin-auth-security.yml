@@ -1,0 +1,44 @@
+name: Admin authentication security checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - 'server/**'
+      - 'src/context/AppContext.tsx'
+      - 'src/pages/AdminPageLegacy.tsx'
+      - 'src/services/firestoreService.ts'
+      - 'scripts/test-admin-auth-security.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/admin-auth-security.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - 'server/**'
+      - 'src/context/AppContext.tsx'
+      - 'src/pages/AdminPageLegacy.tsx'
+      - 'src/services/firestoreService.ts'
+      - 'scripts/test-admin-auth-security.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/admin-auth-security.yml'
+
+jobs:
+  security-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install
+      - name: Validate serverless API syntax
+        run: npx esbuild "api/[...all].ts" --bundle --platform=node --format=esm --packages=external --outfile=api-syntax-check.mjs && node --check api-syntax-check.mjs
+      - name: Test authentication security regressions
+        run: npm run test:admin-auth
+      - name: Production frontend build
+        run: npm run build

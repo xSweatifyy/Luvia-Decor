@@ -1,8 +1,92 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
 import { Resend } from 'resend';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const sql = neon(process.env.DATABASE_URL || '');
+
+
+const ADMIN_SESSION_COOKIE = 'luvia_admin_session';
+const ADMIN_SESSION_SECONDS = 8 * 60 * 60;
+let authTablesReady: Promise<void> | null = null;
+async function ensureAuthTables() {
+  if (!authTablesReady) authTablesReady = (async () => {
+    await sql`CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL)`;
+    await sql`CREATE INDEX IF NOT EXISTS admin_sessions_user_id_idx ON admin_sessions(user_id)`;
+    await sql`CREATE TABLE IF NOT EXISTS auth_login_attempts (id TEXT PRIMARY KEY, failed_count INT NOT NULL DEFAULT 0, window_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), locked_until TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+    await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(collection,id))`;
+    const legacyUsers = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND COALESCE(data->>'password', '') <> '' AND COALESCE(data->>'passwordHash', '') = ''`;
+    for (const row of legacyUsers as any[]) {
+      const updated = { ...row.data, passwordHash: passwordHash(String(row.data.password)) };
+      delete updated.password;
+      await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection = 'admin_users' AND id = ${String(row.id)}`;
+    }
+  })().catch((error) => { authTablesReady = null; throw error; });
+  await authTablesReady;
+}
+function passwordHash(password: string) {
+  const salt = randomBytes(16).toString('hex');
+  return 'scrypt$' + salt + '$' + scryptSync(password, salt, 64).toString('hex');
+}
+function verifyPassword(password: string, stored: string) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt' || !/^[a-f0-9]{32}$/i.test(parts[1]) || !/^[a-f0-9]{128}$/i.test(parts[2])) return false;
+  const expected = Buffer.from(parts[2], 'hex');
+  const actual = scryptSync(password, parts[1], 64);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+function requestIp(req: VercelRequest) {
+  const forwarded = req.headers['x-forwarded-for'];
+  return (Array.isArray(forwarded) ? forwarded[0] : String(forwarded || '')).split(',')[0].trim().slice(0, 100) || 'unknown';
+}
+function getCookie(req: VercelRequest, name: string) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index >= 0 && part.slice(0, index).trim() === name) return decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return '';
+}
+function setAdminCookie(res: VercelResponse, token: string, maxAge = ADMIN_SESSION_SECONDS) {
+  res.setHeader('Set-Cookie', ADMIN_SESSION_COOKIE + '=' + encodeURIComponent(token) + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + maxAge);
+}
+function clearAdminCookie(res: VercelResponse) {
+  res.setHeader('Set-Cookie', ADMIN_SESSION_COOKIE + '=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+}
+function safeAdminUser(data: any, id: string) {
+  const { password, passwordHash, ...safe } = data || {};
+  return { ...safe, id, email: String(data?.email || id).toLowerCase(), name: String(data?.name || data?.email || id), role: String(data?.role || 'read_only') };
+}
+async function getAdminSession(req: VercelRequest) {
+  await ensureAuthTables();
+  const token = getCookie(req, ADMIN_SESSION_COOKIE);
+  if (!token || token.length < 32) return null;
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const rows = await sql`SELECT s.user_id, d.data FROM admin_sessions s LEFT JOIN admin_data d ON d.collection = 'admin_users' AND d.id = s.user_id WHERE s.token_hash = ${tokenHash} AND s.expires_at > NOW() LIMIT 1`;
+  if (!rows.length || !rows[0].data) return null;
+  const user = safeAdminUser(rows[0].data, String(rows[0].user_id));
+  if (!['admin', 'editor', 'read_only'].includes(user.role)) return null;
+  return { user, tokenHash };
+}
+async function createAdminSession(user: any, res: VercelResponse) {
+  await ensureAuthTables();
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  await sql`DELETE FROM admin_sessions WHERE expires_at <= NOW()`;
+  await sql`INSERT INTO admin_sessions (token_hash, user_id, email, role, expires_at) VALUES (${tokenHash}, ${String(user.id)}, ${String(user.email)}, ${String(user.role)}, NOW() + INTERVAL '8 hours')`;
+  setAdminCookie(res, token);
+}
+function isAdminProtectedRequest(pathParts: string[], method: string, query: VercelRequest['query'], body: any) {
+  const route = pathParts[0] || '';
+  if (['products', 'categories', 'config', 'gallery'].includes(route)) return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  if (route === 'orders') return method === 'GET' || ['PUT', 'PATCH', 'DELETE'].includes(method);
+  if (route === 'coupons') return !(pathParts[1] === 'validate' && method === 'POST');
+  if (route === 'admin-data') return ['admin_users', 'admin_changelog'].includes(String(query.collection || body?.collection || ''));
+  if (route === 'audit') return true;
+  if (route === 'auth') return ['visit', 'logout', 'users', 'change-password'].includes(pathParts[1] || '');
+  if (route === 'newsletter') return pathParts[1] !== 'subscribe';
+  if (route === 'test-resend') return true;
+  return false;
+}
 
 async function ensureProductsTable() {
   await sql`CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
@@ -41,14 +125,9 @@ async function ensureNewsletterTables() {
   )`;
 }
 
-function getNewsletterAdmin(req: VercelRequest) {
-  const raw = typeof req.query.adminUser === 'string' ? req.query.adminUser : '';
-  try {
-    const user = raw ? JSON.parse(raw) : req.body?.adminUser;
-    return user?.role === 'admin' ? user : null;
-  } catch {
-    return null;
-  }
+async function getNewsletterAdmin(req: VercelRequest) {
+  const session = await getAdminSession(req);
+  return session?.user?.role === 'admin' ? session.user : null;
 }
 
 function escapeNewsletterHtml(value: string) {
@@ -67,13 +146,6 @@ async function ensureAuditTable() {
     user_agent TEXT NOT NULL DEFAULT ''
   )`;
 }
-function auditAdmin(req: VercelRequest) {
-  const raw = typeof req.query.adminUser === 'string' ? req.query.adminUser : '';
-  try {
-    const user = raw ? JSON.parse(raw) : req.body?.adminUser;
-    return user?.role === 'admin' && user?.email ? user : null;
-  } catch { return null; }
-}
 async function writeAudit(user: any, action: string, details: string, req: VercelRequest) {
   await ensureAuditTable();
   const forwarded = req.headers['x-forwarded-for'];
@@ -84,7 +156,8 @@ async function writeAudit(user: any, action: string, details: string, req: Verce
 }
 
 async function writeAuditDiff(req: VercelRequest, action: string, entity: string, before: any, after: any, label = '') {
-  const actor = auditAdmin(req) || { email: 'admin-neznámý', name: 'Administrátor (identita neověřena)' };
+  const session = await getAdminSession(req);
+  const actor = session?.user || { email: 'admin-neznámý', name: 'Administrátor (identita neověřena)' };
   const sensitive = /password|token|secret|authorization|email|phone|address|customer|first.?name|last.?name|fullname|useragent/i;
   const clean = (value: any): any => {
     if (Array.isArray(value)) return value.map(clean);
@@ -145,6 +218,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const method = req.method || 'GET';
 
   try {
+    if (isAdminProtectedRequest(pathParts, method, req.query, req.body)) {
+      const session = await getAdminSession(req);
+      if (!session) return res.status(401).json({ error: 'Přihlášení vypršelo. Přihlaste se prosím znovu.' });
+      const requiresOwner = pathParts[0] === 'audit' || (pathParts[0] === 'auth' && pathParts[1] === 'users') ||
+        (pathParts[0] === 'admin-data' && String(req.query.collection || req.body?.collection || '') === 'admin_changelog');
+      if (requiresOwner && session.user.role !== 'admin') return res.status(403).json({ error: 'Tuto akci může provést pouze hlavní administrátor.' });
+      const readOnlyAllowedAuthAction = pathParts[0] === 'auth' && ['logout', 'visit', 'change-password'].includes(pathParts[1] || '');
+      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !['admin', 'editor'].includes(session.user.role) && !readOnlyAllowedAuthAction) {
+        return res.status(403).json({ error: 'Tento účet má pouze oprávnění ke čtení.' });
+      }
+    }
     // REALTIME: consolidated here to keep the project within Vercel Hobby's 12-function limit.
     if (pathParts[0] === 'realtime') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -399,6 +483,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL,id TEXT NOT NULL,data JSONB NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(collection,id))`;
       const collectionName=String(req.query.collection||req.body?.collection||'');
       if(!['reviews','admin_users','admin_changelog'].includes(collectionName))return res.status(400).json({error:'Nepovolená datová kolekce.'});
+      if (collectionName === 'admin_users') return res.status(403).json({ error: 'Správa účtů musí probíhat přes zabezpečené rozhraní.' });
       const recordId=String(req.query.id||'');
       if(method==='GET'){
         const rows=await sql`SELECT id,data FROM admin_data WHERE collection=${collectionName} ORDER BY created_at DESC`;
@@ -421,8 +506,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // ADMIN AUDIT LOG
     if (pathParts[0] === 'audit') {
-      const actor = auditAdmin(req);
-      if (!actor) return res.status(403).json({ error: 'Protokol auditu je dostupný pouze přihlášenému administrátorovi.' });
+      const session = await getAdminSession(req);
+      const actor = session?.user;
+      if (!actor) return res.status(401).json({ error: 'Protokol auditu je dostupný pouze přihlášenému administrátorovi.' });
       await ensureAuditTable();
       if (method === 'GET' && pathParts.length === 1) {
         const rows = await sql`SELECT id, created_at, actor_email, actor_name, action, details, ip_address, user_agent FROM admin_audit_log ORDER BY created_at DESC LIMIT 2000`;
@@ -438,53 +524,139 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(405).json({ error: 'Metoda není podporovaná.' });
     }
 
-    // AUTH
+    // AUTH — server-verified sessions and password credentials.
     if (pathParts[0] === 'auth') {
-      if (pathParts[1] === 'visit' && method === 'POST') {
-        const actor = auditAdmin(req);
-        if (!actor) return res.status(403).json({ error: 'Administrátor není ověřen.' });
-        await writeAudit(actor, 'Návštěva administrace', 'Administrátor otevřel administraci nebo se vrátil na její hlavní obrazovku.', req);
-        return res.status(201).json({ success: true });
-      }
-      if (pathParts[1] === 'logout' && method === 'POST') {
-        const actor = auditAdmin(req);
-        if (actor) await writeAudit(actor, 'Odhlášení', 'Administrátor se odhlásil z administrace.', req);
-        return res.status(200).json({ success: true });
+      await ensureAuthTables();
+      if (pathParts[1] === 'session' && method === 'GET') {
+        res.setHeader('Cache-Control', 'no-store');
+        const session = await getAdminSession(req);
+        if (!session) return res.status(401).json({ authenticated: false });
+        return res.status(200).json({ authenticated: true, user: session.user });
       }
       if (pathParts[1] === 'login' && method === 'POST') {
-        const { email, password } = req.body;
-        if (!email || !password) return res.status(400).json({ error: 'Zadejte e-mail a heslo.' });
-        const adminPasswords: Record<string, string> = { "ondrej.andel@email.cz": "Luvia2025!" };
-        const normalizedEmail = email.toLowerCase().trim();
-        const storedPass = adminPasswords[normalizedEmail];
-        if (storedPass && storedPass === password) {
-          const user = { id: `usr-${Date.now()}`, email: normalizedEmail, name: normalizedEmail.split('@')[0], role: 'admin', createdAt: new Date().toISOString() };
-          await writeAudit(user, 'Přihlášení', 'Úspěšné přihlášení do administrace.', req);
-          const token = `luvia_tok_${Buffer.from(`${normalizedEmail}:${Date.now()}`).toString('base64')}`;
-          return res.status(200).json({ success: true, user, token });
+        const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+        const password = String(req.body?.password || '');
+        if (!normalizedEmail || !password || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Zadejte platný e-mail a heslo.' });
+        if (password.length > 1024) return res.status(400).json({ error: 'Neplatné přihlašovací údaje.' });
+        const attemptId = createHash('sha256').update(normalizedEmail + '|' + requestIp(req)).digest('hex');
+        const attempts = await sql`SELECT failed_count, window_started_at, locked_until FROM auth_login_attempts WHERE id = ${attemptId} LIMIT 1`;
+        if (attempts.length && attempts[0].locked_until && new Date(attempts[0].locked_until).getTime() > Date.now()) return res.status(429).json({ error: 'Příliš mnoho neúspěšných pokusů. Zkuste to prosím za 15 minut.' });
+        const users = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY created_at ASC`;
+        const credentialRow = users.find((row: any) => Boolean(row.data?.passwordHash || row.data?.password));
+        const data = credentialRow?.data as any;
+        const valid = Boolean(credentialRow && (data.passwordHash ? verifyPassword(password, String(data.passwordHash)) : String(data.password || '') === password));
+        if (!valid || !credentialRow) {
+          const previousCount = attempts.length && new Date(attempts[0].window_started_at).getTime() > Date.now() - 15 * 60 * 1000 ? Number(attempts[0].failed_count) : 0;
+          const nextCount = previousCount + 1;
+          const lockUntil = nextCount >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+          await sql`INSERT INTO auth_login_attempts (id, failed_count, window_started_at, locked_until, updated_at)
+            VALUES (${attemptId}, ${nextCount}, NOW(), ${lockUntil}, NOW())
+            ON CONFLICT (id) DO UPDATE SET failed_count = EXCLUDED.failed_count,
+              window_started_at = CASE WHEN auth_login_attempts.window_started_at < NOW() - INTERVAL '15 minutes' THEN NOW() ELSE auth_login_attempts.window_started_at END,
+              locked_until = EXCLUDED.locked_until, updated_at = NOW()`;
+          await writeAudit({ email: normalizedEmail, name: normalizedEmail.split('@')[0] }, 'Neúspěšné přihlášení', 'Neúspěšný pokus o přihlášení.', req);
+          return res.status(nextCount >= 5 ? 429 : 401).json({ error: nextCount >= 5 ? 'Příliš mnoho neúspěšných pokusů. Účet je dočasně uzamčen.' : 'Neplatný e-mail nebo heslo.' });
         }
-        await writeAudit({ email: normalizedEmail || String(email).slice(0, 254), name: normalizedEmail ? normalizedEmail.split('@')[0] : 'Neznámý účet' }, 'Neúspěšné přihlášení', 'Pokus o přihlášení do administrace nebyl úspěšný.', req);
-        return res.status(401).json({ error: 'Neplatný e-mail nebo heslo.' });
+        const userId = String(credentialRow.id);
+        const nextData = { ...data };
+        if (!nextData.passwordHash) {
+          nextData.passwordHash = passwordHash(password);
+          delete nextData.password;
+        }
+        nextData.lastLogin = new Date().toISOString();
+        await sql`UPDATE admin_data SET data = ${JSON.stringify(nextData)}::jsonb, updated_at = NOW() WHERE collection = 'admin_users' AND id = ${userId}`;
+        await sql`DELETE FROM auth_login_attempts WHERE id = ${attemptId}`;
+        const user = safeAdminUser(nextData, userId);
+        await createAdminSession(user, res);
+        await writeAudit(user, 'Přihlášení', 'Úspěšné přihlášení do administrace.', req);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ success: true, user });
       }
-      if (pathParts[1] === 'users' && method === 'GET') {
-        return res.status(200).json([]);
-      }
-      if (pathParts[1] === 'users' && method === 'POST') {
-        const { email, name, role, password } = req.body;
-        if (!email || !password) return res.status(400).json({ error: 'E-mail a heslo jsou povinné.' });
-        return res.status(201).json({ id: `usr-${Date.now()}`, email: email.toLowerCase().trim(), name: name || email.split('@')[0], role: role || 'admin', createdAt: new Date().toISOString() });
-      }
-      if (pathParts[1] === 'users' && method === 'DELETE' && pathParts.length === 3) {
+      if (pathParts[1] === 'logout' && method === 'POST') {
+        const session = await getAdminSession(req);
+        if (session) {
+          await sql`DELETE FROM admin_sessions WHERE token_hash = ${session.tokenHash}`;
+          await writeAudit(session.user, 'Odhlášení', 'Administrátor se odhlásil z administrace.', req);
+        }
+        clearAdminCookie(res);
         return res.status(200).json({ success: true });
       }
+      if (pathParts[1] === 'visit' && method === 'POST') {
+        const session = await getAdminSession(req);
+        if (!session) return res.status(401).json({ error: 'Administrátor není přihlášen.' });
+        await writeAudit(session.user, 'Návštěva administrace', 'Administrátor otevřel administraci.', req);
+        return res.status(201).json({ success: true });
+      }
       if (pathParts[1] === 'change-password' && method === 'POST') {
-        const { email, newPassword } = req.body;
-        if (!email || !newPassword) return res.status(400).json({ error: 'Chybí e-mail nebo nové heslo.' });
-        return res.status(200).json({ success: true, message: 'Heslo bylo úspěšně změněno.' });
+        const session = await getAdminSession(req);
+        if (!session) return res.status(401).json({ error: 'Přihlášení vypršelo. Přihlaste se znovu.' });
+        const currentPassword = String(req.body?.currentPassword || '');
+        const newPassword = String(req.body?.newPassword || '');
+        if (!currentPassword || newPassword.length < 12 || newPassword.length > 1024) return res.status(400).json({ error: 'Nové heslo musí mít alespoň 12 znaků a je nutné zadat současné heslo.' });
+        const rows = await sql`SELECT data FROM admin_data WHERE collection = 'admin_users' AND id = ${session.user.id} LIMIT 1`;
+        if (!rows.length) return res.status(404).json({ error: 'Účet nebyl nalezen.' });
+        const data = rows[0].data as any;
+        const currentValid = data.passwordHash ? verifyPassword(currentPassword, String(data.passwordHash)) : String(data.password || '') === currentPassword;
+        if (!currentValid) return res.status(401).json({ error: 'Současné heslo není správné.' });
+        if (currentPassword === newPassword) return res.status(400).json({ error: 'Nové heslo musí být jiné než současné.' });
+        const updated = { ...data, passwordHash: passwordHash(newPassword), lastPasswordChange: new Date().toISOString() };
+        delete updated.password;
+        await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection = 'admin_users' AND id = ${session.user.id}`;
+        await sql`DELETE FROM admin_sessions WHERE user_id = ${session.user.id}`;
+        const user = safeAdminUser(updated, session.user.id);
+        await createAdminSession(user, res);
+        await writeAudit(user, 'Změna hesla', 'Administrátor změnil své přihlašovací heslo.', req);
+        return res.status(200).json({ success: true, user, message: 'Heslo bylo bezpečně změněno.' });
+      }
+      if (pathParts[1] === 'users' && method === 'GET') {
+        const rows = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' ORDER BY created_at ASC`;
+        return res.status(200).json(rows.map((row: any) => safeAdminUser(row.data, String(row.id))));
+      }
+      if (pathParts[1] === 'users' && method === 'POST') {
+        const email = String(req.body?.email || '').trim().toLowerCase();
+        const id = String(req.body?.id || ('usr-' + randomBytes(8).toString('hex')));
+        const name = String(req.body?.name || email.split('@')[0]).trim().slice(0, 150);
+        const role = String(req.body?.role || 'editor');
+        const password = String(req.body?.password || '');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Zadejte platný e-mail.' });
+        if (!['admin', 'editor', 'read_only'].includes(role)) return res.status(400).json({ error: 'Neplatná role účtu.' });
+        const existing = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND id = ${id} LIMIT 1`;
+        const duplicate = await sql`SELECT id FROM admin_data WHERE collection = 'admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${email} AND id <> ${id} LIMIT 1`;
+        if (duplicate.length) return res.status(409).json({ error: 'Účet s tímto e-mailem již existuje.' });
+        if (!existing.length && password.length < 12) return res.status(400).json({ error: 'Heslo nového účtu musí mít alespoň 12 znaků.' });
+        if (password && password.length < 12) return res.status(400).json({ error: 'Heslo musí mít alespoň 12 znaků.' });
+        const previous = existing[0]?.data || {};
+        const updated: any = { ...previous, id, email, name, role,
+          profileRole: String(req.body?.profileRole || previous.profileRole || 'Ostatní personál'),
+          profileNotes: String(req.body?.profileNotes || previous.profileNotes || ''),
+          profilePhone: String(req.body?.profilePhone || previous.profilePhone || ''),
+          profileTitle: String(req.body?.profileTitle || previous.profileTitle || ''),
+          createdAt: previous.createdAt || new Date().toISOString() };
+        if (password) updated.passwordHash = passwordHash(password);
+        else if (!updated.passwordHash && previous.password) updated.passwordHash = passwordHash(String(previous.password));
+        delete updated.password;
+        if (!existing.length) await sql`INSERT INTO admin_data (collection, id, data) VALUES ('admin_users', ${id}, ${JSON.stringify(updated)}::jsonb)`;
+        else await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection = 'admin_users' AND id = ${id}`;
+        await writeAuditDiff(req, existing.length ? 'Úprava' : 'Vytvoření', 'Administrátorský účet', previous, updated, email);
+        return res.status(existing.length ? 200 : 201).json(safeAdminUser(updated, id));
+      }
+      if (pathParts[1] === 'users' && method === 'DELETE' && pathParts.length === 3) {
+        const id = decodeURIComponent(pathParts[2]);
+        const session = await getAdminSession(req);
+        if (session?.user.id === id) return res.status(400).json({ error: 'Nelze odstranit účet, pod kterým jste právě přihlášeni.' });
+        const target = await sql`SELECT data FROM admin_data WHERE collection = 'admin_users' AND id = ${id} LIMIT 1`;
+        if (!target.length) return res.status(404).json({ error: 'Účet nebyl nalezen.' });
+        if (target[0].data?.role === 'admin') {
+          const admins = await sql`SELECT COUNT(*)::int AS count FROM admin_data WHERE collection = 'admin_users' AND data->>'role' = 'admin'`;
+          if (Number(admins[0]?.count || 0) <= 1) return res.status(400).json({ error: 'Nelze odstranit poslední hlavní administrátorský účet.' });
+        }
+        await sql`DELETE FROM admin_data WHERE collection = 'admin_users' AND id = ${id}`;
+        await sql`DELETE FROM admin_sessions WHERE user_id = ${id}`;
+        await writeAudit({ email: String(target[0].data.email || id), name: String(target[0].data.name || id) }, 'Smazání administrátorského účtu', 'Účet byl odstraněn hlavním administrátorem.', req);
+        return res.status(200).json({ success: true });
       }
       return res.status(405).json({ error: 'Metoda není podporovaná.' });
     }
-
 
     // NEWSLETTER
     if (pathParts[0] === 'newsletter' && pathParts[1] === 'subscribe' && method === 'POST') {
