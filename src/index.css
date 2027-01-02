@@ -253,10 +253,10 @@ body > div[style*="left:-20000px"] .card .footer { bottom: 48px !important; line
 .autumn-theme ::-webkit-scrollbar-thumb { background:#c99b70; }
 .autumn-theme ::-webkit-scrollbar-thumb:hover { background:#a9673f; }
 .autumn-theme:not(:has(.admin-panel)) .bg-white { background-color:#fffaf3 !important; }
-.autumn-theme:not(:has(.admin-panel)) .bg-\\[\\#FCFAF7\\] { background-color:#fbf5eb !important; }
-.autumn-theme:not(:has(.admin-panel)) .bg-\\[\\#FAF8F5\\] { background-color:#fbf5eb !important; }
-.autumn-theme:not(:has(.admin-panel)) .border-\\[\\#E8DFD5\\],
-.autumn-theme:not(:has(.admin-panel)) .border-\\[\\#E4D9CD\\] { border-color:#e7d5c0 !important; }
+.autumn-theme:not(:has(.admin-panel)) .bg-\[\#FCFAF7\] { background-color:#fbf5eb !important; }
+.autumn-theme:not(:has(.admin-panel)) .bg-\[\#FAF8F5\] { background-color:#fbf5eb !important; }
+.autumn-theme:not(:has(.admin-panel)) .border-\[\#E8DFD5\],
+.autumn-theme:not(:has(.admin-panel)) .border-\[\#E4D9CD\] { border-color:#e7d5c0 !important; }
 .autumn-theme .autumn-accent { color:var(--autumn-copper) !important; }
 .autumn-theme .autumn-accent-bg { background:linear-gradient(135deg,#8d3f22,#c27a25) !important; color:white !important; }
 @media (prefers-reduced-motion: reduce) {
