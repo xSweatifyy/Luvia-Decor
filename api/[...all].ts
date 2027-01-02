@@ -154,7 +154,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!secret) return res.status(503).json({ error: 'Realtime is not configured on the server.' });
       const connectionString = process.env.DATABASE_URL;
       if (!connectionString) return res.status(503).json({ error: 'DATABASE_URL is not configured.' });
-      const database = decodeURIComponent(new URL(connectionString).pathname.replace(/^\\//, '').split('/')[0] || 'neondb');
+      const database = decodeURIComponent(new URL(connectionString).pathname.replace(/^\//, '').split('/')[0] || 'neondb');
       const realtime = createRealtime({ secret, db: database });
       const query = rawSql<{ id: number; revision: string; updated_at: Date }>(
         'SELECT id, revision, updated_at FROM public.app_sync_revision WHERE id = 1'
