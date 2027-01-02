@@ -146,13 +146,6 @@ async function ensureAuditTable() {
     user_agent TEXT NOT NULL DEFAULT ''
   )`;
 }
-function auditAdmin(req: VercelRequest) {
-  const raw = typeof req.query.adminUser === 'string' ? req.query.adminUser : '';
-  try {
-    const user = raw ? JSON.parse(raw) : req.body?.adminUser;
-    return user?.role === 'admin' && user?.email ? user : null;
-  } catch { return null; }
-}
 async function writeAudit(user: any, action: string, details: string, req: VercelRequest) {
   await ensureAuditTable();
   const forwarded = req.headers['x-forwarded-for'];
