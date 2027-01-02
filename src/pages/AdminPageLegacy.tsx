@@ -155,9 +155,9 @@ export const AdminPage: React.FC = () => {
   // Load orders & users when logged in with real-time subscription
   const loadConfig = async () => {
     try {
-      // Refresh local context only. updateConfigState is a database write and
-      // must never be used for a GET/poll, otherwise it creates a Realtime loop.
       await refreshData();
+      const response = await fetch('/api/config?action=admin', { credentials: 'same-origin', cache: 'no-store' });
+      if (response.ok) setLocalConfig(await response.json());
     } catch (err) {
       console.warn('Config reload failed:', err);
     }
