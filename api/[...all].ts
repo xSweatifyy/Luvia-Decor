@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
-import { createRealtime, rawSql } from '@neon/realtime/server';
 import { Resend } from 'resend';
 
 const sql = neon(process.env.DATABASE_URL || '');
@@ -155,6 +154,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const connectionString = process.env.DATABASE_URL;
       if (!connectionString) return res.status(503).json({ error: 'DATABASE_URL is not configured.' });
       const database = decodeURIComponent(new URL(connectionString).pathname.replace(/^\//, '').split('/')[0] || 'neondb');
+      // Load the optional Realtime SDK only for this endpoint. A module-load failure
+      // must never take down login, admin data, products, or other API routes.
+      const { createRealtime, rawSql } = await import('@neon/realtime/server');
       const realtime = createRealtime({ secret, db: database });
       const query = rawSql<{ id: number; revision: string; updated_at: Date }>(
         'SELECT id, revision, updated_at FROM public.app_sync_revision WHERE id = 1'
