@@ -17,7 +17,9 @@
     "build:desktop": "npm run build && electron-builder --win nsis",
     "android:sync": "npm run build && npx cap sync android"
   },
-  "engines": { "node": "24.x" },
+  "engines": {
+    "node": "24.x"
+  },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@neondatabase/serverless": "^1.1.0",
@@ -58,11 +60,25 @@
   "build": {
     "appId": "cz.luviadecor.admin",
     "productName": "Luvia Decor Administrace",
-    "directories": { "output": "release" },
-    "files": ["dist/**/*", "desktop/**/*", "package.json"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "desktop/**/*",
+      "package.json"
+    ],
     "asar": true,
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }]
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "publisherName": "Luvia-Decor.cz"
     },
     "nsis": {
       "oneClick": false,
