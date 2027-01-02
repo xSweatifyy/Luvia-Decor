@@ -33,7 +33,7 @@ export const PaidCompletedOrdersReport: React.FC = () => {
     } catch (e) { console.warn('Audit orders load failed:', e); }
     finally { setLoading(false); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); const refresh = () => { void load(); }; window.addEventListener('luvia:realtime-change', refresh); return () => window.removeEventListener('luvia:realtime-change', refresh); }, []);
 
   const eligible = useMemo(() => orders.filter(o => paidStatuses.includes(o.status as typeof paidStatuses[number])), [orders]);
   const shown = useMemo(() => mode === 'both' || mode === 'paid' ? eligible : eligible.filter(o => o.status === (mode === 'carrier' ? 'u_prepravce' : 'dokonceno')), [eligible, mode]);
