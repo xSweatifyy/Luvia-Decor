@@ -43,54 +43,6 @@ function normalizeProduct(input: any) {
   return product;
 }
 
-// Remove duplicate rows while preserving every image URL. IMPORTANT: when a
-// product is edited, its updated_at is newer than its original created_at, so
-// the edited row must be kept instead of an older duplicate.
-async function removeDuplicateProducts() {
-  const rows = await sql`
-    SELECT id, data, created_at, updated_at
-    FROM products
-    ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST
-  `;
-  const groups = new Map<string, any[]>();
-
-  for (const row of rows as any[]) {
-    const title = String(row.data?.title ?? row.data?.name ?? '').trim().toLowerCase();
-    if (!title) continue;
-    const list = groups.get(title) || [];
-    list.push(row);
-    groups.set(title, list);
-  }
-
-  for (const [, duplicates] of groups) {
-    if (duplicates.length < 2) continue;
-
-    // The first row is now the most recently updated copy.
-    const keeper = duplicates[0];
-    const merged = normalizeProduct(keeper.data);
-    const allImages = new Set<string>(merged.images || []);
-
-    for (const duplicate of duplicates.slice(1)) {
-      const normalized = normalizeProduct(duplicate.data);
-      for (const image of normalized.images || []) allImages.add(image);
-    }
-
-    merged.images = [...allImages];
-    merged.gallery = [...allImages];
-    if (merged.images[0]) merged.imageUrl = merged.images[0];
-
-    await sql`
-      UPDATE products
-      SET data=${JSON.stringify(merged)}::jsonb, updated_at=NOW()
-      WHERE id=${keeper.id}
-    `;
-    const idsToDelete = duplicates.slice(1).map((row: any) => row.id);
-    for (const id of idsToDelete) {
-      await sql`DELETE FROM products WHERE id=${id}`;
-    }
-  }
-}
-
 async function ensureInventoryTables() {
   await sql`CREATE TABLE IF NOT EXISTS inventory_movements (
     id BIGSERIAL PRIMARY KEY,
@@ -126,7 +78,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       )
     `;
     await ensureInventoryTables();
-    await removeDuplicateProducts();
 
     const action = String(req.query.action || '');
     if (action === 'sync' && req.method === 'POST') {
@@ -163,10 +114,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!adminUser) return;
       const productId = String(body.productId || body.product?.id || '').trim();
       if (!productId) return res.status(400).json({ error: 'Chybí ID produktu.' });
+      let stockProduct: any = null;
       if (body.product && typeof body.product === 'object') {
-        const product = normalizeProduct(body.product);
-        await sql`INSERT INTO products (id,data) VALUES (${product.id},${JSON.stringify(product)}::jsonb) ON CONFLICT(id) DO NOTHING`;
+        stockProduct = normalizeProduct({ ...body.product, id: productId });
+        if (!String(stockProduct.title || '').trim()) return res.status(400).json({ error: 'Produkt nemá povinný název.' });
+        await sql`INSERT INTO products (id,data) VALUES (${productId},${JSON.stringify(stockProduct)}::jsonb) ON CONFLICT(id) DO NOTHING`;
       }
+      // Merge the edited product fields and the stock change in the same row-locked
+      // statement. This prevents a save containing stockQuantity from dropping the
+      // other edits made in the same form.
+      const productPatch = stockProduct ? JSON.stringify(stockProduct) : '{}';
       const hasAbsolute = body.stockQuantity !== undefined && body.stockQuantity !== null && body.stockQuantity !== '';
       const absolute = hasAbsolute ? Number(body.stockQuantity) : 0;
       const delta = Number(body.delta ?? 0);
@@ -185,7 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           FROM target
         ), updated AS (
           UPDATE products p SET
-            data=jsonb_set(jsonb_set(p.data,'{stockQuantity}',to_jsonb(desired.next),true),'{inStock}',to_jsonb(desired.next>0),true),
+            data=jsonb_set(jsonb_set(p.data || ${productPatch}::jsonb,'{stockQuantity}',to_jsonb(desired.next),true),'{inStock}',to_jsonb(desired.next>0),true),
             updated_at=NOW()
           FROM desired WHERE p.id=desired.id AND desired.next>=0
           RETURNING p.id,p.data,desired.previous,desired.next
@@ -260,8 +217,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         VALUES (${product.id},${JSON.stringify(product)}::jsonb)
         ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,updated_at=NOW()
       `;
-      await removeDuplicateProducts();
-      return res.status(201).json(product);
+        return res.status(201).json(product);
     }
 
     const id = typeof req.query.id === 'string' ? req.query.id : '';
@@ -279,8 +235,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (rows[0].data?.warehouseId !== undefined) merged.warehouseId = rows[0].data.warehouseId;
       await sql`UPDATE products SET data=${JSON.stringify(merged)}::jsonb,updated_at=NOW() WHERE id=${id}`;
-      await removeDuplicateProducts();
-      return res.status(200).json(merged);
+        return res.status(200).json(merged);
     }
 
     if (req.method === 'DELETE') {
