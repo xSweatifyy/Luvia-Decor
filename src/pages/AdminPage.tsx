@@ -33,7 +33,7 @@ export const AdminPage: React.FC = () => {
     const key = 'luvia_admin_visit_logged_' + adminUser.email;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, '1');
-    void fetch('/api/auth/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adminUser }) }).catch(() => {});
+    void fetch('/api/customer/auth?action=auth&authAction=visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adminUser }) }).catch(() => {});
   }, [adminUser?.email, adminUser?.role]);
   const [active, setActive] = useState<'main' | 'images' | 'statuses' | 'invoices' | 'audit' | 'maintenance' | 'discounts' | 'giftcards' | 'shippingcoupons' | 'shipping' | 'newsletter' | 'changelog' | 'auditlog' | 'plannedSales' | 'trell' | 'inventory' | 'cashbook' | 'notes'>('main');
   const tabs = [
