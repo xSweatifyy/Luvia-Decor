@@ -14,6 +14,8 @@ async function ensureAuthTables() {
     await sql`CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL)`;
     await sql`CREATE INDEX IF NOT EXISTS admin_sessions_user_id_idx ON admin_sessions(user_id)`;
     await sql`CREATE TABLE IF NOT EXISTS auth_login_attempts (id TEXT PRIMARY KEY, failed_count INT NOT NULL DEFAULT 0, window_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), locked_until TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+    await sql`CREATE TABLE IF NOT EXISTS admin_magic_links (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ NULL, request_ip TEXT NOT NULL DEFAULT '')`;
+    await sql`CREATE INDEX IF NOT EXISTS admin_magic_links_expiry_idx ON admin_magic_links(expires_at)`;
     await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(collection,id))`;
     const legacyUsers = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND COALESCE(data->>'password', '') <> '' AND COALESCE(data->>'passwordHash', '') = ''`;
     for (const row of legacyUsers as any[]) {
@@ -534,6 +536,57 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (pathParts[0] === 'auth') {
       const authAction = pathParts[1] || String(req.query.action || req.body?.action || '');
       await ensureAuthTables();
+      if (authAction === 'request-link' && method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
+        const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Zadejte platný e-mail administrátora.' });
+        const generic = { success: true, message: 'Pokud e-mail patří aktivnímu administrátorskému účtu, odešleme na něj přihlašovací odkaz.' };
+        const users = await sql`SELECT id, data FROM admin_data WHERE collection='admin_users' AND LOWER(COALESCE(data->>'email', id)) = ${normalizedEmail} ORDER BY created_at ASC`;
+        const account = users.find((row: any) => ['admin','editor','read_only'].includes(String(row.data?.role || 'read_only')));
+        if (!account) return res.status(200).json(generic);
+        if (!process.env.RESEND_API_KEY) return res.status(503).json({ error: 'Odesílání e-mailů není na serveru nakonfigurováno. Kontaktujte hlavního administrátora.' });
+        const recent = await sql`SELECT created_at FROM admin_magic_links WHERE user_id = ${String(account.id)} AND created_at > NOW() - INTERVAL '2 minutes' ORDER BY created_at DESC LIMIT 1`;
+        if (recent.length) return res.status(200).json(generic);
+        const token = randomBytes(32).toString('base64url');
+        const tokenHash = createHash('sha256').update(token).digest('hex');
+        await sql`UPDATE admin_magic_links SET used_at = NOW() WHERE user_id = ${String(account.id)} AND used_at IS NULL`;
+        await sql`INSERT INTO admin_magic_links (token_hash, user_id, email, expires_at, request_ip) VALUES (${tokenHash}, ${String(account.id)}, ${normalizedEmail}, NOW() + INTERVAL '10 minutes', ${requestIp(req)})`;
+        const baseUrl = String(process.env.APP_URL || 'https://www.luvia-decor.cz').replace(/\\/$/, '');
+        const loginUrl = baseUrl + '/?admin_magic=' + encodeURIComponent(token);
+        const resend = new Resend(process.env.RESEND_API_KEY);
+        const from = process.env.RESEND_FROM_EMAIL || 'Luvia Decor <objednavky@luvia-decor.cz>';
+        const sent = await resend.emails.send({
+          from, to: [normalizedEmail], subject: 'Přihlašovací odkaz do administrace Luvia Decor',
+          html: '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#302923;line-height:1.6"><h2>Přihlášení do administrace Luvia Decor</h2><p>Byl vyžádán jednorázový přihlašovací odkaz pro tento administrátorský účet.</p><p><a href="' + loginUrl + '" style="display:inline-block;background:#2D2723;color:#fff;padding:13px 22px;border-radius:10px;text-decoration:none">Bezpečně se přihlásit</a></p><p>Odkaz platí 10 minut a lze ho použít pouze jednou. Pokud jste o něj nežádali, tento e-mail ignorujte.</p></div>',
+          text: 'Přihlášení do administrace Luvia Decor: ' + loginUrl + '\\nOdkaz platí 10 minut a lze ho použít pouze jednou.'
+        });
+        if (sent.error) {
+          await sql`UPDATE admin_magic_links SET used_at = NOW() WHERE token_hash = ${tokenHash}`;
+          console.error('[Resend] Admin magic-link email failed:', sent.error);
+          return res.status(502).json({ error: 'Přihlašovací e-mail se nepodařilo odeslat. Zkuste to později.' });
+        }
+        await writeAudit({ email: normalizedEmail, name: String(account.data?.name || normalizedEmail) }, 'Odeslání přihlašovacího odkazu', 'Byl vyžádán jednorázový přihlašovací odkaz.', req);
+        return res.status(200).json(generic);
+      }
+      if (authAction === 'magic-login' && method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
+        const token = String(req.body?.token || '');
+        if (!/^[A-Za-z0-9_-]{40,100}$/.test(token)) return res.status(400).json({ error: 'Přihlašovací odkaz je neplatný nebo již vypršel.' });
+        const tokenHash = createHash('sha256').update(token).digest('hex');
+        const claimed = await sql`UPDATE admin_magic_links SET used_at = NOW() WHERE token_hash = ${tokenHash} AND used_at IS NULL AND expires_at > NOW() RETURNING user_id, email`;
+        if (!claimed.length) return res.status(401).json({ error: 'Přihlašovací odkaz je neplatný, již použitý nebo vypršel. Vyžádejte si nový.' });
+        const rows = await sql`SELECT data FROM admin_data WHERE collection='admin_users' AND id = ${String(claimed[0].user_id)} LIMIT 1`;
+        if (!rows.length) return res.status(401).json({ error: 'Administrátorský účet již není dostupný.' });
+        const data = rows[0].data as any;
+        const email = String(data?.email || claimed[0].email || '').toLowerCase();
+        if (email !== String(claimed[0].email).toLowerCase() || !['admin','editor','read_only'].includes(String(data?.role || 'read_only'))) return res.status(401).json({ error: 'Přihlašovací odkaz již nelze použít.' });
+        const updated = { ...data, lastLogin: new Date().toISOString() };
+        await sql`UPDATE admin_data SET data = ${JSON.stringify(updated)}::jsonb, updated_at = NOW() WHERE collection='admin_users' AND id = ${String(claimed[0].user_id)}`;
+        const user = safeAdminUser(updated, String(claimed[0].user_id));
+        await createAdminSession(user, res);
+        await writeAudit(user, 'Přihlášení odkazem', 'Úspěšné přihlášení jednorázovým e-mailovým odkazem.', req);
+        return res.status(200).json({ success: true, user });
+      }
       if (authAction === 'session' && method === 'GET') {
         res.setHeader('Cache-Control', 'no-store');
         const session = await getAdminSession(req);
