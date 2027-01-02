@@ -6,8 +6,29 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/api/coupons/validate", "destination": "/api/coupons?action=validate" },
-    { "source": "/api/order-status-email", "destination": "/api/order-status?action=email" },
-    { "source": "/api/orders/:id/tracking", "destination": "/api/orders/:id/status?action=tracking" }
+    {
+      "source": "/api/coupons/validate",
+      "destination": "/api/coupons?action=validate"
+    },
+    {
+      "source": "/api/order-status-email",
+      "destination": "/api/order-status?action=email"
+    },
+    {
+      "source": "/api/orders/:id/tracking",
+      "destination": "/api/orders/:id/status?action=tracking"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/download/windows",
+      "destination": "https://github.com/xSweatifyy/Luvia-Decor/releases/download/admin-apps-latest/Luvia-Decor-Admin-Setup-1.0.0.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/android",
+      "destination": "https://github.com/xSweatifyy/Luvia-Decor/releases/download/admin-apps-latest/Luvia-Decor-Admin.apk",
+      "permanent": false
+    }
   ]
 }
