@@ -75,12 +75,12 @@ async function createAdminSession(user: any, res: VercelResponse) {
   await sql`INSERT INTO admin_sessions (token_hash, user_id, email, role, expires_at) VALUES (${tokenHash}, ${String(user.id)}, ${String(user.email)}, ${String(user.role)}, NOW() + INTERVAL '8 hours')`;
   setAdminCookie(res, token);
 }
-function isAdminProtectedRequest(pathParts: string[], method: string, query: VercelRequest['query']) {
+function isAdminProtectedRequest(pathParts: string[], method: string, query: VercelRequest['query'], body: any) {
   const route = pathParts[0] || '';
   if (['products', 'categories', 'config', 'gallery'].includes(route)) return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
   if (route === 'orders') return method === 'GET' || ['PUT', 'PATCH', 'DELETE'].includes(method);
   if (route === 'coupons') return !(pathParts[1] === 'validate' && method === 'POST');
-  if (route === 'admin-data') return ['admin_users', 'admin_changelog'].includes(String(query.collection || ''));
+  if (route === 'admin-data') return ['admin_users', 'admin_changelog'].includes(String(query.collection || body?.collection || ''));
   if (route === 'audit') return true;
   if (route === 'auth') return ['visit', 'logout', 'users', 'change-password'].includes(pathParts[1] || '');
   if (route === 'newsletter') return pathParts[1] !== 'subscribe';
@@ -225,11 +225,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const method = req.method || 'GET';
 
   try {
-    if (isAdminProtectedRequest(pathParts, method, req.query)) {
+    if (isAdminProtectedRequest(pathParts, method, req.query, req.body)) {
       const session = await getAdminSession(req);
       if (!session) return res.status(401).json({ error: 'Přihlášení vypršelo. Přihlaste se prosím znovu.' });
       const requiresOwner = pathParts[0] === 'audit' || (pathParts[0] === 'auth' && pathParts[1] === 'users') ||
-        (pathParts[0] === 'admin-data' && String(req.query.collection || '') === 'admin_changelog');
+        (pathParts[0] === 'admin-data' && String(req.query.collection || req.body?.collection || '') === 'admin_changelog');
       if (requiresOwner && session.user.role !== 'admin') return res.status(403).json({ error: 'Tuto akci může provést pouze hlavní administrátor.' });
       const readOnlyAllowedAuthAction = pathParts[0] === 'auth' && ['logout', 'visit', 'change-password'].includes(pathParts[1] || '');
       if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !['admin', 'editor'].includes(session.user.role) && !readOnlyAllowedAuthAction) {
