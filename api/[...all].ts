@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { neon } from '@neondatabase/serverless';
+import { createRealtime, rawSql } from '@neon/realtime/server';
 import { Resend } from 'resend';
 
 const sql = neon(process.env.DATABASE_URL || '');
@@ -145,6 +146,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const method = req.method || 'GET';
 
   try {
+    // REALTIME: consolidated here to keep the project within Vercel Hobby's 12-function limit.
+    if (pathParts[0] === 'realtime') {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      if (method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+      const secret = process.env.NEON_REALTIME_SECRET;
+      if (!secret) return res.status(503).json({ error: 'Realtime is not configured on the server.' });
+      const connectionString = process.env.DATABASE_URL;
+      if (!connectionString) return res.status(503).json({ error: 'DATABASE_URL is not configured.' });
+      const database = decodeURIComponent(new URL(connectionString).pathname.replace(/^\\//, '').split('/')[0] || 'neondb');
+      const realtime = createRealtime({ secret, db: database });
+      const query = rawSql<{ id: number; revision: string; updated_at: Date }>(
+        'SELECT id, revision, updated_at FROM public.app_sync_revision WHERE id = 1'
+      );
+      const sealedQuery = await realtime.seal({ query });
+      return res.status(200).json(sealedQuery);
+    }
+
     // PRODUCTS
     if (pathParts[0] === 'products') {
       await ensureProductsTable();
