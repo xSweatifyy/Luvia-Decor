@@ -106,7 +106,11 @@ export const InventoryManager: React.FC = () => {
       const response=await fetch('/api/products?action=stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productId:product.id,delta,product,reason:delta>0?'Ruční příjem zboží':'Ruční výdej zboží',source:'manual',adminUser})});
       const result=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(result.error||'Skladový pohyb se nepodařilo uložit.');
-      await updateProductItem(product.id,{stockQuantity:Number(result.stockQuantity),inStock:Number(result.stockQuantity)>0});
+      // The delta endpoint already committed the movement atomically. Do not send a
+      // second absolute stock write here: another app could have changed the stock
+      // between the two requests, and that second write would overwrite its movement.
+      const savedProduct=(result.product&&typeof result.product==='object'?result.product:{...product,stockQuantity:Number(result.stockQuantity),inStock:Number(result.stockQuantity)>0}) as Product;
+      setProducts(prev=>prev.map(item=>item.id===product.id?{...item,...savedProduct,stockQuantity:Number(result.stockQuantity),inStock:Number(result.stockQuantity)>0}:item));
       setDrafts(prev=>({...prev,[product.id]:String(result.stockQuantity)}));
       addToast('success',delta>0?'Příjem zboží uložen':'Výdej zboží uložen',product.title+': '+result.stockQuantity+' ks.');void loadHistory();
     }catch(error:any){addToast('error','Skladový pohyb se nepodařilo uložit',error?.message||'Zkuste to znovu.');}
