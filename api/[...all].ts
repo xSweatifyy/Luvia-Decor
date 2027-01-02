@@ -11,12 +11,19 @@ const ADMIN_SESSION_SECONDS = 8 * 60 * 60;
 let authTablesReady: Promise<void> | null = null;
 async function ensureAuthTables() {
   if (!authTablesReady) authTablesReady = (async () => {
-    await sql`CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL)`;
-    await sql`CREATE INDEX IF NOT EXISTS admin_sessions_user_id_idx ON admin_sessions(user_id)`;
-    await sql`CREATE TABLE IF NOT EXISTS auth_login_attempts (id TEXT PRIMARY KEY, failed_count INT NOT NULL DEFAULT 0, window_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), locked_until TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
-    await sql`CREATE TABLE IF NOT EXISTS admin_magic_links (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ NULL, request_ip TEXT NOT NULL DEFAULT '')`;
-    await sql`CREATE INDEX IF NOT EXISTS admin_magic_links_expiry_idx ON admin_magic_links(expires_at)`;
-    await sql`CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(collection,id))`;
+    // Serialize first-time schema creation across parallel serverless instances.
+    // The advisory transaction lock and DDL run in one PostgreSQL statement/transaction.
+    await sql`DO $auth_schema$
+    BEGIN
+      PERFORM pg_advisory_xact_lock(724190261);
+      CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL);
+      CREATE INDEX IF NOT EXISTS admin_sessions_user_id_idx ON admin_sessions(user_id);
+      CREATE TABLE IF NOT EXISTS auth_login_attempts (id TEXT PRIMARY KEY, failed_count INT NOT NULL DEFAULT 0, window_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), locked_until TIMESTAMPTZ NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+      CREATE TABLE IF NOT EXISTS admin_magic_links (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ NULL, request_ip TEXT NOT NULL DEFAULT '');
+      CREATE INDEX IF NOT EXISTS admin_magic_links_expiry_idx ON admin_magic_links(expires_at);
+      CREATE TABLE IF NOT EXISTS admin_data (collection TEXT NOT NULL, id TEXT NOT NULL, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(collection,id));
+    END
+    $auth_schema$`;
     const legacyUsers = await sql`SELECT id, data FROM admin_data WHERE collection = 'admin_users' AND COALESCE(data->>'password', '') <> '' AND COALESCE(data->>'passwordHash', '') = ''`;
     for (const row of legacyUsers as any[]) {
       const updated = { ...row.data, passwordHash: passwordHash(String(row.data.password)) };
