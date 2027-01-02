@@ -1,8 +1,8 @@
 import React from 'react';
 import { Download, Monitor, Smartphone, ShieldCheck } from 'lucide-react';
 
-const WINDOWS_INSTALLER = 'https://github.com/xSweatifyy/Luvia-Decor/releases/download/admin-apps-latest/Luvia-Decor-Admin-Setup-1.0.0.exe';
-const ANDROID_INSTALLER = 'https://github.com/xSweatifyy/Luvia-Decor/releases/download/admin-apps-latest/Luvia-Decor-Admin.apk';
+const WINDOWS_INSTALLER = '/download/windows';
+const ANDROID_INSTALLER = '/download/android';
 
 export const AdminAppInstall: React.FC = () => (
   <section className="mb-5 rounded-2xl border border-[#e5d8c8] bg-white p-4 sm:p-5 shadow-sm">
