@@ -562,8 +562,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
         if (sent.error) {
           await sql`UPDATE admin_magic_links SET used_at = NOW() WHERE token_hash = ${tokenHash}`;
-          console.error('[Resend] Admin magic-link email failed:', sent.error);
-          return res.status(502).json({ error: 'Přihlašovací e-mail se nepodařilo odeslat. Zkuste to později.' });
+          const resendMessage = String((sent.error as any)?.message || 'Neznámá chyba poskytovatele e-mailu');
+          const resendName = String((sent.error as any)?.name || 'ResendError');
+          const resendStatus = Number((sent.error as any)?.statusCode || 0);
+          console.error('[Resend] Admin magic-link email failed:', { name: resendName, statusCode: resendStatus, message: resendMessage });
+          return res.status(502).json({
+            error: 'Resend odmítl odeslání e-mailu: ' + resendMessage,
+            code: resendName,
+            statusCode: resendStatus || undefined
+          });
         }
         await writeAudit({ email: normalizedEmail, name: String(account.data?.name || normalizedEmail) }, 'Odeslání přihlašovacího odkazu', 'Byl vyžádán jednorázový přihlašovací odkaz.', req);
         return res.status(200).json(generic);
