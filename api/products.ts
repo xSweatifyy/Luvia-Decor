@@ -116,13 +116,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!productId) return res.status(400).json({ error: 'Chybí ID produktu.' });
       let stockProduct: any = null;
       if (body.product && typeof body.product === 'object') {
-        stockProduct = normalizeProduct({ ...body.product, id: productId });
-        if (!String(stockProduct.title || '').trim()) return res.status(400).json({ error: 'Produkt nemá povinný název.' });
-        await sql`INSERT INTO products (id,data) VALUES (${productId},${JSON.stringify(stockProduct)}::jsonb) ON CONFLICT(id) DO NOTHING`;
+        const exists = await sql`SELECT id FROM products WHERE id=${productId} LIMIT 1`;
+        if (exists.length) {
+          // Existing products receive only fields changed by this client. The
+          // database-side JSONB merge preserves unrelated, newer edits.
+          stockProduct = { ...body.product, id: productId };
+        } else {
+          stockProduct = normalizeProduct({ ...body.product, id: productId });
+          if (!String(stockProduct.title || '').trim()) return res.status(400).json({ error: 'Produkt nemá povinný název.' });
+          await sql`INSERT INTO products (id,data) VALUES (${productId},${JSON.stringify(stockProduct)}::jsonb) ON CONFLICT(id) DO NOTHING`;
+        }
       }
-      // Merge the edited product fields and the stock change in the same row-locked
-      // statement. This prevents a save containing stockQuantity from dropping the
-      // other edits made in the same form.
+      // Merge changed product fields and the stock change in one row-locked
+      // statement so unrelated fields and concurrent edits are preserved.
       const productPatch = stockProduct ? JSON.stringify(stockProduct) : '{}';
       const hasAbsolute = body.stockQuantity !== undefined && body.stockQuantity !== null && body.stockQuantity !== '';
       const absolute = hasAbsolute ? Number(body.stockQuantity) : 0;
@@ -224,20 +230,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!id) return res.status(400).json({ error: 'Chybí ID produktu.' });
 
     if (req.method === 'PUT') {
-      const rows = await sql`SELECT data FROM products WHERE id=${id} LIMIT 1`;
+      const patch: any = { ...(req.body || {}), id };
+      // Stock is changed only through the row-locked action=stock endpoint.
+      // An omitted field stays untouched, so parallel edits to different fields
+      // merge instead of replacing each other's complete product snapshots.
+      delete patch.stockQuantity;
+      delete patch.inStock;
+      const rows = await sql`
+        UPDATE products
+        SET data = data || ${JSON.stringify(patch)}::jsonb, updated_at=NOW()
+        WHERE id=${id}
+        RETURNING data
+      `;
       if (!rows.length) return res.status(404).json({ error: 'Produkt nenalezen.' });
-      const merged = normalizeProduct({ ...rows[0].data, ...(req.body || {}), id });
-      // Legacy PUT clients may submit stale full-product snapshots. Stock can only
-      // be changed through the transactional action=stock endpoint.
-      if (rows[0].data?.stockQuantity !== undefined && rows[0].data?.stockQuantity !== null) {
-        merged.stockQuantity = rows[0].data.stockQuantity;
-        merged.inStock = Number(merged.stockQuantity) > 0;
-      }
-      if (rows[0].data?.warehouseId !== undefined) merged.warehouseId = rows[0].data.warehouseId;
-      await sql`UPDATE products SET data=${JSON.stringify(merged)}::jsonb,updated_at=NOW() WHERE id=${id}`;
-        return res.status(200).json(merged);
+      return res.status(200).json(rows[0].data);
     }
-
     if (req.method === 'DELETE') {
       await sql`DELETE FROM products WHERE id=${id}`;
       return res.status(200).json({ success: true });
