@@ -80,7 +80,12 @@ function isAdminProtectedRequest(pathParts: string[], method: string, query: Ver
   if (['products', 'categories', 'config', 'gallery'].includes(route)) return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
   if (route === 'orders') return method === 'GET' || ['PUT', 'PATCH', 'DELETE'].includes(method);
   if (route === 'coupons') return !(pathParts[1] === 'validate' && method === 'POST');
-  if (route === 'admin-data') return ['admin_users', 'admin_changelog'].includes(String(query.collection || body?.collection || ''));
+  if (route === 'admin-data') {
+    const collection = String(query.collection || body?.collection || '');
+    if (['admin_users', 'admin_changelog'].includes(collection)) return true;
+    if (collection === 'reviews') return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+    return false;
+  }
   if (route === 'audit') return true;
   if (route === 'auth') return ['visit', 'logout', 'users', 'change-password'].includes(pathParts[1] || '');
   if (route === 'newsletter') return pathParts[1] !== 'subscribe';
